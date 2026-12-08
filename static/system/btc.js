@@ -143,7 +143,7 @@ function btcSpecialStatisticsPanel(){
  const rows=btcExecuted(btcPlan.specialEntries),t=btcTradeTotals(rows);
  return btcStatCards('btc-special-statistics',[['合计买入总天数',btcTradingDays(rows)],['买入总额（美元）',t.amount],['买入均价（美元/BTC）',btcAverage(t)]]);
 }
-function btcSaveLine(special=false){return '<div class="btc-save-line"><button onclick="btcAddEntry('+special+')" '+(!btcLoaded||btcConflict||!special&&!btcConfig()?'disabled':'')+'>新增记录</button><button onclick="btcSave()" '+(!btcLoaded||btcConflict?'disabled':'')+'>保存记录</button><span id="btc-save-status" role="status">'+btcEsc(btcStatusText())+'</span></div>'}
+function btcSaveLine(special=false){return '<div class="btc-save-line"><button onclick="btcAddEntry('+special+')" '+(!btcLoaded||btcConflict?'disabled':'')+'>新增记录</button><button onclick="btcSave()" '+(!btcLoaded||btcConflict?'disabled':'')+'>保存记录</button><span id="btc-save-status" role="status">'+btcEsc(btcStatusText())+'</span></div>'}
 function btcStatusText(){return btcConflict?'检测到版本差异或未确认草稿，已暂停保存，请先下载备份并核对':btcLoadError?'记录暂时无法读取：'+btcLoadError:btcLoading?'正在读取记录…':btcSaveBusy?'正在保存最新修改…':btcLoaded?(JSON.stringify(btcPlan)===btcSavedSnapshot?(btcVersion?'云端版本：'+btcVersion+'；已读取并保留本机确认副本':'云端尚无已保存的BTC记录；未使用示例交易'):'存在尚未保存的修改（本机草稿不等于云端保存）'):''}
 function btcFundingInput(row,special=false){
  const options=btcFundingSources.includes(row.fundingSource)||!row.fundingSource?btcFundingSources:[row.fundingSource,...btcFundingSources];
@@ -171,10 +171,12 @@ function btcV3Row(row,index){
 }
 function btcV3Rules(){
  const c=btcConfig();
- if(!c)return '<section class="btc-paper"><h3>第三版计划规则</h3><p>请导入第三版私人配置。配置保存到本网站的私人数据库。</p><label>导入第三版私人配置 <input type="file" accept=".json,application/json" '+(!btcLoaded||btcConflict?'disabled ':'')+'onchange="btcImportConfig(this)"></label></section>';
+ if(!c)return '<section class="btc-paper"><h3>第三版计划规则</h3><p>私人计划尚未保存。买入记录仍可新增和保存。计划保存后会自动计算档位、份数和资金余额。</p><label>导入第三版私人配置 <input type="file" accept=".json,application/json" '+(!btcLoaded||btcConflict?'disabled ':'')+'onchange="btcImportConfig(this)"></label></section>';
+ const pending=JSON.parse(btcSavedSnapshot||'{}').strategyV3?'':
+  '<p role="status">第三版配置还未写入云端。</p><button onclick="btcSaveConfig()">重试保存计划</button>';
  const number=btcFormat;
  return `<section class="btc-paper">
- <h3>第三版计划规则</h3>
+ <h3>第三版计划规则</h3>${pending}
  <h4>总资金</h4><p>定投 ${number(c.dcaBudget)} 美元，抄底 ${number(c.dipBudget)} 美元。</p>
  <h4>定投</h4><p>定投资金分为 ${number(c.dcaBudget/c.shareValue)} 份，每份 ${number(c.shareValue)} 美元。执行份数＝手填金金倍数 × 链上价格倍数。</p>
  <table class="btc-rule-table"><thead><tr><th>BTC 价格（美元）</th><th>链上价格倍数</th><th>频率</th></tr></thead><tbody>
@@ -196,11 +198,49 @@ async function btcImportConfig(input){
   const config=JSON.parse(await file.text());
   if(!btcLoaded||btcConflict||startingPlan!==btcPlan||btcConfig())throw Error('读取配置期间记录已刷新，请重新导入');
   if(!btcValidConfig(config))throw Error('第三版配置格式不正确');
-  btcPlan.strategyV3=config;
-  await btcSave();
-  if(JSON.parse(btcSavedSnapshot||'{}').strategyV3)render();
+  await btcSaveConfig(config);
  }catch(error){btcSetStatus(error.message||'导入配置失败')}
 }
+async function btcSaveConfig(config=btcConfig()){
+ if(!btcLoaded||btcConflict||!btcValidConfig(config))return false;
+ const saved=JSON.parse(btcSavedSnapshot||'{}').strategyV3;
+ if(saved)return false;
+ btcPlan.strategyV3=config;
+ render();
+ await btcSave();
+ const verified=Boolean(JSON.parse(btcSavedSnapshot||'{}').strategyV3);
+ if(verified)render();
+ return verified;
+}
+const btcActivationDigest='01513696f31f7ebb767895ca5a19a7068aa3cd3383271fc8bb048ba673b826dd';
+async function btcDecodeActivation(token,digest=btcActivationDigest){
+ if(!/^[A-Za-z0-9_-]{1,4096}$/.test(token))return null;
+ const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token));
+ if(Array.from(new Uint8Array(hash),value=>value.toString(16).padStart(2,'0')).join('')!==digest)return null;
+ const decoded=JSON.parse(atob(token.replaceAll('-','+').replaceAll('_','/')));
+ return btcValidConfig(decoded.config)?decoded.config:null;
+}
+async function btcActivateFromLink(){
+ const prefix='#btc-v3-activate=';
+ if(!location.hash.startsWith(prefix))return;
+ const token=location.hash.slice(prefix.length);
+ history.replaceState(null,'',location.pathname+location.search);
+ try{
+  const config=await btcDecodeActivation(token);
+  if(!config)throw Error('私人计划链接无效');
+  await btcEnsureLoaded(true);
+  if(!btcLoaded||btcConflict)throw Error('请先核对云端记录或保留的草稿，再打开私人计划链接');
+  const stored=JSON.parse(btcSavedSnapshot||'{}').strategyV3;
+  if(stored&&Object.keys(config).some(key=>JSON.stringify(stored[key])!==JSON.stringify(config[key])))throw Error('云端已有另一份第三版计划，本次未覆盖');
+  if(!stored&&!await btcSaveConfig(config))throw Error('云端保存尚未核实，请在计划规则里查看状态');
+  activeDomain=1;go('五个领域');
+  btcSetStatus('第三版计划已保存到私人数据库并核实');
+ }catch(error){
+  activeDomain=1;go('五个领域');
+  btcSetStatus(error.message||'私人计划启用失败');
+ }
+}
+window.addEventListener('load',btcActivateFromLink);
 function btcV3Log(entries,history){
  return btcStatisticsPanel()+'<section class="btc-paper btc-log"><div class="btc-section-head"><h3>BTC 买入执行记录</h3></div><div class="btc-log-scroll"><table class="btc-log-table"><thead><tr>'+
  btcV3Headers.map(label=>'<th>'+label+'</th>').join('')+'</tr></thead><tbody>'+entries.map((row,index)=>btcV3Row(row,history.length+index)).join('')+
@@ -247,7 +287,7 @@ function btcSetExecutionStatus(id,select){
  btcSave();
 }
 function btcAddEntry(special=false){
- if(!btcLoaded||btcConflict||!special&&!btcConfig())return;
+ if(!btcLoaded||btcConflict)return;
  const trade={date:today,btcPrice:null,executionPrice:null,amount:null,fundingSource:'定投资金',executed:false,note:''};
  if(special){
   btcPlan.specialEntries??=[];

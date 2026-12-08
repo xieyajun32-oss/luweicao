@@ -82,6 +82,11 @@ win.eval("btcSelectTab('plan')");assert(doc.querySelector('.btc-plan').textConte
 const rulesDetails=[...doc.querySelectorAll('.btc-plan details')].find(el=>el.querySelector('summary')?.textContent==='历史策略');assert(rulesDetails&&!rulesDetails.open);
 const privateConfig={schema:3,dcaBudget:90000,dipBudget:18000,shareValue:100,longTermPrice:48000,balancedPrice:36000,dipOrderAmount:4000,dipPrices:[35000,33000,31000,29000],endDate:'2027-05-01'};
 const beforeImport=JSON.parse(sql.prepare("SELECT value FROM reed_connections WHERE id='btc-investment-plan'").get().value);
+assert(!doc.querySelector('.btc-plan input[type=file]').disabled);
+win.eval("btcSelectTab('log')");
+assert(![...doc.querySelectorAll('.btc-plan button')].find(b=>b.textContent==='新增记录').disabled,'a missing plan must not disable new trade entry');
+assert.equal(win.eval('btcV3Tier(46000)'),null,'no guessed price thresholds before activation');
+win.eval("btcSelectTab('plan')");
 const importControl=doc.querySelector('input[accept=".json,application/json"]');assert(importControl);
 Object.defineProperty(importControl,'files',{value:[{size:1024,text:async()=>JSON.stringify(privateConfig)}]});
 await win.eval('btcImportConfig')(importControl);
