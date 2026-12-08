@@ -1,4 +1,3 @@
-/opt/homebrew/Library/Homebrew/cmd/shellenv.sh: line 18: /bin/ps: Operation not permitted
 /* BTC plan and execution records. Market quote import remains isolated until Jinjin exposes a readable endpoint. */
 let btcPlan={entries:[]},btcVersion=null,btcLoaded=false,btcLoading=false,btcLoadError='',btcSaveBusy=false,btcActiveTab='plan',btcSavePromise=null,btcSavePending=false,btcSavedSnapshot='',btcConflict=false;
 let btcAutoTimer=null,btcLastRead=0,btcRecoveryDraft=null,btcLocalWarning='',btcHistoryOpen=false,btcHistory=[],btcHistoryNext=null,btcSnapshot=null;

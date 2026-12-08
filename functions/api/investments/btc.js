@@ -1,4 +1,3 @@
-/opt/homebrew/Library/Homebrew/cmd/shellenv.sh: line 18: /bin/ps: Operation not permitted
 import {reply} from '../../../lib/owner-auth.js';
 import {readyDB} from '../../../lib/private-db.js';
 
