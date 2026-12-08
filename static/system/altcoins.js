@@ -1,5 +1,5 @@
 /* Independent altcoin buy log. Private trade data is never seeded in source. */
-let investmentProject='btc',altPlan={entries:[]},altVersion=null,altLoaded=false,altLoading=false,altBusy=false,altConflict=false,altMessage='',altPendingEntry=null;
+let investmentProject='portfolio',altPlan={entries:[]},altVersion=null,altLoaded=false,altLoading=false,altBusy=false,altConflict=false,altMessage='',altPendingEntry=null;
 let altDraft={date:today,symbol:'',unitPrice:'',amount:''};
 function altEsc(value){return esc(value??'')}
 function altSelect(project){investmentProject=project;render()}
@@ -25,5 +25,20 @@ async function altSaveBuy(){
  }catch(error){altMessage='保存失败：'+error.message+'；原输入已保留。'+(altConflict?'请重新读取记录后核对。':'可重试保存。')}
  finally{altBusy=false;if(altVisible())render()}
 }
-const altPreviousRender=render;render=function(){altPreviousRender();if(page!=='五个领域'||activeDomain!==1)return;const btc=document.querySelector('.btc-plan');if(!btc)return;btc.insertAdjacentHTML('beforebegin','<div class="investment-project-tabs" role="tablist" aria-label="投资计划板块"><button role="tab" aria-selected="'+(investmentProject==='btc')+'" onclick="altSelect(\'btc\')">BTC 投资计划</button><button role="tab" aria-selected="'+(investmentProject==='alt')+'" onclick="altSelect(\'alt\')">山寨投资计划</button></div>');btc.hidden=investmentProject!=='btc';if(investmentProject==='alt'){btc.insertAdjacentHTML('afterend',altPanel());if(!altLoaded&&!altLoading&&!altMessage)altEnsureLoaded()}};
+const altPreviousRender=render;
+render=function(){
+ altPreviousRender();
+ if(page!=='五个领域'||activeDomain!==1)return;
+ const btc=document.querySelector('.btc-plan');
+ if(!btc)return;
+ const tabs=[['portfolio','仓位管理中心'],['btc','BTC 投资计划'],['alt','山寨投资计划']];
+ btc.insertAdjacentHTML('beforebegin','<div class="investment-project-tabs" role="tablist" aria-label="投资与资产">'+
+  tabs.map(([id,label])=>'<button role="tab" aria-selected="'+(investmentProject===id)+'" onclick="altSelect(\''+id+'\')">'+label+'</button>').join('')+'</div>');
+ btc.hidden=investmentProject!=='btc';
+ if(investmentProject==='portfolio')window.portfolioMount?.(btc);
+ if(investmentProject==='alt'){
+  btc.insertAdjacentHTML('afterend',altPanel());
+  if(!altLoaded&&!altLoading&&!altMessage)altEnsureLoaded();
+ }
+};
 window.addEventListener('beforeunload',event=>{if(altBusy||altDraft.symbol||altDraft.unitPrice||altDraft.amount){event.preventDefault();event.returnValue=''}});

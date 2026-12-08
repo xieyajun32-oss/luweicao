@@ -25,6 +25,7 @@ const projects=[];const fixtureToday=new Intl.DateTimeFormat('sv-SE',{timeZone:'
 win.localStorage.setItem('reed-v1',JSON.stringify(state));
 win.localStorage.setItem('reed-checkins-v1',JSON.stringify({records:Object.fromEntries(checkins.map(r=>[r.day+'|'+r.person,r])),drafts:{},projects}));
 win.URL.createObjectURL=()=> 'blob:https://preview.test/test-image';win.URL.revokeObjectURL=()=>{};
+win.HTMLCanvasElement.prototype.getContext=()=>null;
 const originalFiles=new Map();Object.defineProperty(win.crypto,'subtle',{value:webcrypto.subtle});
 win.indexedDB={open(){const r={result:{transaction(){const tx={objectStore(){return {put(value){originalFiles.set(value.id,value);queueMicrotask(()=>tx.oncomplete?.())},get(id){const get={result:originalFiles.get(id)||{blob:new Blob(['test-image'],{type:'image/png'})}};queueMicrotask(()=>get.onsuccess?.());return get;}}}};return tx},close(){}}};queueMicrotask(()=>r.onsuccess?.());return r;}};
 win.HTMLElement.prototype.scrollIntoView=function(){};
@@ -54,6 +55,10 @@ for(const p of ['workflows.js','views.js','image-ocr.js','inbox.js','health-mode
 const model=new vm.SourceTextModule(await fs.readFile(path.join(root,'static/system/checkin-model.js'),'utf8'),{context:ctx,identifier:'checkin-model.js'});
 const module=new vm.SourceTextModule(await fs.readFile(path.join(root,'static/system/checkins.js'),'utf8'),{context:ctx,identifier:'checkins.js'});
 await model.link(()=>{throw Error('unexpected model import')});await module.link(spec=>{assert.equal(spec,'./checkin-model.js');return model});await module.evaluate();
+const portfolioModel=new vm.SourceTextModule(await fs.readFile(path.join(root,'static/system/portfolio-model.js'),'utf8'),{context:ctx,identifier:'portfolio-model.js'});
+const portfolioModule=new vm.SourceTextModule(await fs.readFile(path.join(root,'static/system/portfolio.js'),'utf8'),{context:ctx,identifier:'portfolio.js'});
+await portfolioModule.link(spec=>{assert.equal(spec,'./portfolio-model.js');return portfolioModel;});
+await portfolioModule.evaluate();
 const settle=()=>new Promise(r=>setTimeout(r,20));await settle();
 
 const {DatabaseSync}=await import('node:sqlite');
@@ -64,9 +69,56 @@ const daily={id:'runtime-daily',date:'2026-11-23',btcPrice:65000,jinjinMultiple:
 const special={id:'runtime-special',date:'2026-11-23',btcPrice:65000,condition:'Anonymous condition',strategy:'Anonymous strategy',fundingSource:'定投资金',executionPrice:65000,amount:300,executed:true,note:''};
 const originalPlan={entries:[daily],specialEntries:[special],custom:{preserve:'original'}};
 await btcAPI.onRequest({env:btcEnv,request:new Request('https://preview.test/api/investments/btc',{method:'PUT',body:JSON.stringify({plan:originalPlan,expectedVersion:null})})});
+const portfolioAPI=await import('../functions/api/investments/portfolio.js');
+const auth=await import('../lib/owner-auth.js');
+const portfolioEnv={...btcEnv,OWNER_LOGIN_SECRET:'test-only-portfolio-secret'};
+const portfolioToken=await auth.issueSession(portfolioEnv,'preview.test');
+const realFetch=globalThis.fetch;
+globalThis.fetch=async url=>{
+ const u=new URL(url);
+ if(u.hostname==='api.exchange.coinbase.com')return Response.json({price:'123.45',time:'2025-01-01T00:00:00Z'});
+ if(u.hostname==='api.frankfurter.dev')return Response.json({base:'USD',date:'2025-01-01',rates:{CNY:7,HKD:7.8}});
+ throw Error('Fixture does not use external data');
+};
 let offline=false;const fallbackFetch=win.fetch;
-win.fetch=async(url,init={})=>{const u=new URL(url,'https://preview.test');if(u.pathname!=='/api/investments/btc')return fallbackFetch(url,init);if(offline)throw Error('Anonymous offline');return btcAPI.onRequest({env:btcEnv,request:new Request(u.href,{method:init.method||'GET',body:init.body})})};
-win.eval("go('五个领域');selectDomain(1)");await settle();win.eval("btcSelectTab('log')");await settle();
+win.fetch=async(url,init={})=>{
+ const u=new URL(url,'https://preview.test');
+ if(u.pathname==='/api/investments/portfolio')return portfolioAPI.onRequest({env:portfolioEnv,request:new Request(u.href,{method:init.method||'GET',body:init.body,headers:{Origin:u.origin,Cookie:auth.cookieName+'='+portfolioToken}})});
+ if(u.pathname!=='/api/investments/btc')return fallbackFetch(url,init);
+ if(offline)throw Error('Anonymous offline');
+ return btcAPI.onRequest({env:btcEnv,request:new Request(u.href,{method:init.method||'GET',body:init.body})});
+};
+win.eval("go('五个领域');selectDomain(1)");await settle();
+const topTabs=[...doc.querySelectorAll('.investment-project-tabs button')];
+assert.deepEqual(topTabs.map(el=>el.textContent),['仓位管理中心','BTC 投资计划','山寨投资计划']);
+assert.equal(topTabs[0].getAttribute('aria-selected'),'true');
+assert(doc.querySelector('.btc-plan').hidden);
+const portfolio=()=>doc.querySelector('#portfolio-center');
+assert(portfolio());
+assert.deepEqual([...portfolio().querySelectorAll('.portfolio-actions button')].map(el=>el.textContent),['更新资产','保存月度快照']);
+assert.deepEqual([...portfolio().querySelectorAll('h3')].map(el=>el.textContent),['资产仓位','平台分布','历史资产']);
+const action=(name)=>portfolio().querySelector('[data-action="'+name+'"]').click();
+action('update');await settle();
+action('add');
+const enter=(key,value)=>{
+ const field=portfolio().querySelector('[data-field="'+key+'"]');field.value=value;
+ field.dispatchEvent(new win.Event('input',{bubbles:true}));
+};
+enter('platform','隔离模拟钱包');enter('quantity','2');
+const submit=mode=>portfolio().querySelector('[data-form="'+mode+'"]').dispatchEvent(new win.Event('submit',{cancelable:true,bubbles:true}));
+submit('update');await settle();
+assert(portfolio().textContent.includes('隔离模拟钱包'));
+assert(portfolio().textContent.includes('1,728.3'));
+action('snapshot');submit('snapshot');await settle();
+assert(portfolio().textContent.includes('月度快照已保存'));
+assert(portfolio().textContent.includes('未记录本金变动'));
+assert(!portfolio().textContent.includes('仓位数据暂时无法读写'));
+assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM reed_portfolio_months').get().n,1);
+const csv=portfolioModule.namespace.parseImport('月份,总资产,净新增本金,BTC\n2020-01,"1,234",0,400','history.csv');
+assert.equal(csv[0].total,1234);assert.equal(csv[0].principal,0);assert.equal(csv[0].groups.BTC,400);
+globalThis.fetch=realFetch;
+win.eval("altSelect('alt')");await settle();assert(doc.querySelector('.altcoin-plan')||[...doc.querySelectorAll('#app h2')].some(el=>el.textContent.includes('山寨')));
+win.eval("altSelect('btc');btcSelectTab('log')");await settle();assert(!doc.querySelector('.btc-plan').hidden);
 assert.equal(doc.querySelector('[aria-label="成交额"]').value,'100');assert(doc.querySelector('#btc-overall').textContent.includes('400'));assert(doc.querySelector('#btc-protection-status'));assert(doc.querySelector('.btc-tabs'));assert.equal(doc.querySelector('.btc-plan').lastElementChild.className,'btc-backup');
 assert.equal(doc.querySelectorAll('#btc-overall-summary > div').length,7);
 assert.deepEqual([...doc.querySelectorAll('#btc-statistics > div > span')].map(el=>el.textContent),

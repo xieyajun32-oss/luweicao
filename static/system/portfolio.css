@@ -1,0 +1,58 @@
+.portfolio-center{--portfolio-text:#23372e;--portfolio-soft:#52655a;--portfolio-line:#dce5da;--portfolio-accent:#305740;color:var(--portfolio-text);display:grid;gap:12px;margin:12px 0 20px;min-width:0}
+.portfolio-center *{box-sizing:border-box}
+.portfolio-center .portfolio-paper{min-width:0;border:1px solid var(--portfolio-line);border-radius:14px;padding:16px;background:#fffefa}
+.portfolio-center h2,.portfolio-center h3,.portfolio-center h4{margin:0;color:var(--portfolio-text);font-weight:650}
+.portfolio-center h2{font-size:1.35rem;line-height:1.2}
+.portfolio-center h3{font-size:1.08rem}
+.portfolio-center h4{font-size:.94rem;margin:17px 0 7px}
+.portfolio-overview header{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.portfolio-center button{border:1px solid #cbd8ca;border-radius:7px;padding:7px 11px;background:#fffefa;color:var(--portfolio-text);cursor:pointer;font:inherit;font-size:.875rem}
+.portfolio-center button:disabled{opacity:.55;cursor:default}
+.portfolio-center button:focus-visible,.portfolio-center summary:focus-visible,.portfolio-center input:focus-visible,.portfolio-center select:focus-visible{outline:2px solid #346747;outline-offset:2px}
+.portfolio-center button.portfolio-primary{color:#fff;background:var(--portfolio-accent);border-color:var(--portfolio-accent)}
+.portfolio-actions,.portfolio-form-actions,.portfolio-subtabs{display:flex;gap:7px;flex-wrap:wrap}
+.portfolio-metrics{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:8px;margin-top:13px}
+.portfolio-metrics>div{display:grid;gap:4px;align-content:start;background:#edf3eb;border-radius:9px;padding:9px 11px;min-width:0}
+.portfolio-metrics strong{font-size:clamp(1rem,2.1vw,1.37rem);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;line-height:1.2}
+.portfolio-metrics span,.portfolio-metrics small,.portfolio-timestamps,.portfolio-muted,.portfolio-table small,.portfolio-legend small{color:var(--portfolio-soft);font-size:.875rem}
+.portfolio-timestamps{display:flex;flex-wrap:wrap;gap:5px 16px;margin-top:9px}
+.portfolio-warning,.portfolio-message{font-size:.875rem;margin:6px 0 0;line-height:1.35}
+.portfolio-warning{color:#694820}
+.portfolio-message:empty{display:none}
+.portfolio-grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:12px}
+.portfolio-allocation{display:grid;grid-template-columns:132px minmax(0,1fr);gap:14px;align-items:start;margin-top:11px}
+.portfolio-ring{width:130px;aspect-ratio:1;display:grid;place-items:center;border-radius:50%;background:var(--portfolio-ring)}
+.portfolio-ring>div{display:grid;place-content:center;text-align:center;gap:3px;border-radius:50%;width:76%;height:76%;background:#fffefa}
+.portfolio-ring span{font-size:.75rem;color:var(--portfolio-soft)}
+.portfolio-ring strong{font-size:.88rem}
+.portfolio-legend details{margin:0;border:0;border-bottom:1px solid var(--portfolio-line);border-radius:0;background:transparent;padding:0;min-width:0}
+.portfolio-legend summary{display:grid;grid-template-columns:minmax(56px,1fr) minmax(70px,auto) minmax(47px,auto);column-gap:6px;align-items:center;padding:6px 0;cursor:pointer;list-style:none;font-size:.875rem}
+.portfolio-legend summary::-webkit-details-marker{display:none}
+.portfolio-legend summary strong,.portfolio-legend summary>span:last-child{text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.portfolio-asset-name,.portfolio-history-legend span{display:flex;align-items:center;gap:5px}
+.portfolio-asset-name i,.portfolio-history-legend i{display:inline-block;width:9px;height:9px;border-radius:50%;flex:0 0 auto}
+.portfolio-scroll{max-width:100%;overflow-x:auto;margin-top:7px}
+.portfolio-table{border-collapse:collapse;width:100%;font-size:.875rem;font-variant-numeric:tabular-nums}
+.portfolio-table th,.portfolio-table td{border-bottom:1px solid var(--portfolio-line);padding:6px 7px;text-align:right;white-space:nowrap}
+.portfolio-table th:first-child,.portfolio-table td:first-child{text-align:left}
+.portfolio-table th{font-weight:600;color:var(--portfolio-soft)}
+.portfolio-table small{display:block;font-size:.75rem}
+.portfolio-trend{display:block;width:100%;height:150px}
+.portfolio-history-legend{display:flex;flex-wrap:wrap;gap:5px 12px;font-size:.875rem;margin-bottom:6px}
+.portfolio-history-bars{display:grid;gap:4px;max-height:218px;overflow-y:auto}
+.portfolio-center .portfolio-month-bar{display:grid;grid-template-columns:76px minmax(80px,1fr) auto;gap:7px;align-items:center;text-align:left;padding:3px 5px;border-color:transparent}
+.portfolio-center [aria-pressed="true"]{background:#edf3eb;border-color:#cbd8ca}
+.portfolio-bar{display:flex;height:9px;background:#e7eae2;border-radius:4px;overflow:hidden}
+.portfolio-bar span{height:100%}
+.portfolio-month-detail{margin-top:8px}
+.portfolio-center .portfolio-text-button{padding:2px 5px;color:#29573c}
+.portfolio-center .portfolio-remove{color:#84362c;margin-top:6px}
+.portfolio-editor fieldset{border:1px solid var(--portfolio-line);border-radius:8px;margin:0 0 8px;padding:8px}
+.portfolio-editor legend,.portfolio-editor label{font-size:.875rem}
+.portfolio-editor label{display:grid;gap:4px}
+.portfolio-editor input,.portfolio-editor select{width:100%;min-width:0;font:inherit;font-size:.875rem;border:1px solid #cbd8ca;border-radius:6px;padding:6px;background:#fffefa;color:var(--portfolio-text)}
+.portfolio-fields{display:grid;grid-template-columns:repeat(4,minmax(100px,1fr));gap:7px}
+.portfolio-editor form>label{max-width:350px;margin:8px 0}
+.portfolio-subtabs{margin:8px 0}
+@media(max-width:790px){.portfolio-grid{grid-template-columns:1fr}.portfolio-fields{grid-template-columns:repeat(2,minmax(100px,1fr))}}
+@media(max-width:520px){.portfolio-center .portfolio-paper{padding:11px}.portfolio-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.portfolio-metrics>div:first-child{grid-column:1/-1}.portfolio-allocation{grid-template-columns:1fr}.portfolio-ring{margin:auto}.portfolio-month-bar small{display:none}.investment-project-tabs[aria-label="投资与资产"]{flex-wrap:nowrap;overflow-x:auto}.investment-project-tabs[aria-label="投资与资产"] button{white-space:nowrap;padding:7px 8px;font-size:.875rem}}
