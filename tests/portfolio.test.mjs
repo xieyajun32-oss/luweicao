@@ -60,6 +60,16 @@ const saved=await call('PUT',{holdings,expectedVersion:null});
 assert.equal(saved.verified,true);
 assert.equal(saved.holdings[1].symbol,'0700');
 assert.equal(saved.holdings[2].symbol,'NVDA');
+assert.equal(saved.holdings[0].owner,'本人','legacy rows keep their existing scope');
+assert.throws(()=>normalizeHoldings([{...btc,owner:'老谢'}]),/格式不正确/);
+const split=normalizeHoldings([{...cash,quantity:500},{...cash,id:'cash-other',quantity:280,owner:'老谢'},
+ {...stable,quantity:30,owner:'老谢'},{...stable,id:'stable-own',quantity:70}]);
+const splitValue=valueHoldings(split,{U:{price:1}},{USD:{rate:7},HKD:{rate:1}});
+assert.equal(splitValue.total,1480);
+assert.equal(splitValue.rows.filter(row=>row.owner==='老谢').reduce((sum,row)=>sum+row.value,0),490);
+assert.equal(splitValue.distribution.length,2,'same platform merges across ownership');
+assert.equal((await call('PUT',{holdings:[{...btc,owner:'老谢'}],expectedVersion:saved.version})).status,400);
+
 assert.equal((await call('PUT',{holdings:[],expectedVersion:null})).status,409);
 assert.deepEqual((await call()).holdings,saved.holdings);
 let result=await call('POST',{action:'quotes'});

@@ -1,4 +1,4 @@
-import { categories,platforms,monthInChina,previousMonth,netReturn,monthChange,valueHoldings,normalizeHoldings,quoteKey,quoteCurrency,withManualMarket } from './portfolio-model.js';
+import { categories,platforms,ownership,canAssignOwner,monthInChina,previousMonth,netReturn,monthChange,valueHoldings,normalizeHoldings,quoteKey,quoteCurrency,withManualMarket } from './portfolio-model.js';
 
 const api='/api/investments/portfolio';
 const colors=['#b86d30','#526b9d','#477762','#9d6d7f','#86934e'];
@@ -70,11 +70,18 @@ function rowsTable(rows, showPlatform=true){
  if(!rows?.length)return '<p class="portfolio-muted">暂无持仓明细</p>';
  return '<div class="portfolio-scroll"><table class="portfolio-table"><thead><tr><th>资产</th>'+ (showPlatform?'<th>平台</th>':'')+
   '<th>数量</th><th>价格与报价时间</th><th>汇率</th><th>市值（¥）</th><th>占比</th></tr></thead><tbody>'+
-  rows.map(row=>'<tr><td>'+esc(row.name?row.name+' '+row.symbol:row.cashKind||row.asset)+'</td>'+
+  rows.map(row=>'<tr><td>'+esc(row.name?row.name+' '+row.symbol:row.cashKind||row.asset)+(row.owner===ownership[1]?'<small>'+ownership[1]+'</small>':'')+'</td>'+
    (showPlatform?'<td>'+esc(row.platform)+'</td>':'')+'<td>'+number(row.quantity)+'</td><td>'+number(row.quote?.price)+' '+esc(row.unit)+
    (row.quote?.at?'<small>'+esc([row.quote.source,date(row.quote.at)].filter(Boolean).join(' · '))+'</small>':'')+'</td><td>'+number(row.fx?.rate)+
    (row.fx?.at?'<small>'+esc([row.fx.source,date(row.fx.at)].filter(Boolean).join(' · '))+'</small>':'')+'</td><td>'+money(row.value)+'</td><td>'+percent(row.share)+'</td></tr>').join('')+
   '</tbody></table></div>';
+}
+function ownerSummary(valuation){
+ const rows=valuation.rows.filter(row=>row.owner===ownership[1]&&canAssignOwner(row.asset));
+ const total=rows.some(row=>row.value===null)?null:rows.reduce((sum,row)=>sum+row.value,0);
+ const quantity=asset=>rows.filter(row=>row.asset===asset).reduce((sum,row)=>sum+row.quantity,0);
+ return '<div class="portfolio-owner-summary"><strong>'+ownership[1]+'资产</strong><span>U <b>'+number(quantity('U'))+
+  '</b></span><span>港币 <b>'+number(quantity('港币'))+'</b></span><span>人民币市值 <b>'+money(total)+'</b></span></div>';
 }
 function assets(valuation){
  return '<section class="portfolio-paper"><h3>资产仓位</h3><div class="portfolio-allocation">'+chartRing(categories.map((asset,i)=>[valuation.groups[asset].value,i]),valuation.total)+
@@ -83,7 +90,7 @@ function assets(valuation){
    return '<details data-asset="'+i+'" '+(expanded.has(asset)?'open':'')+'><summary><span class="portfolio-asset-name"><i style="background:'+colors[i]+'"></i>'+asset+'</span><strong>'+
     money(v.value)+(v.missing?' <small>部分缺价</small>':'')+'</strong><span>'+percent(v.share)+'</span></summary>'+
     (expanded.has(asset)?rowsTable(valuation.rows.filter(row=>row.asset===asset)):'')+'</details>';
-  }).join('')+'</div></div></section>';
+  }).join('')+'</div></div>'+ownerSummary(valuation)+'</section>';
 }
 function distribution(valuation){
  return '<section class="portfolio-paper"><h3>平台分布</h3>'+(valuation.distribution.length?
@@ -150,6 +157,7 @@ function field(row,key,label,{options,list,type='text',required=false}={}){
   (type==='number'?'min="0" step="any" inputmode="decimal" ':'maxlength="80" ')+
   'value="'+esc(row[key])+'">')+'</label>';
 }
+const editableRows = rows => (rows||[]).map(row=>({...row,owner:row.owner??ownership[0],quantity:String(row.quantity)}));
 function draftManual(manual){
  const values=(records,field)=>Object.fromEntries(Object.entries(records||{}).map(([key,row])=>[key,String(row[field])]));
  return {quotes:values(manual?.quotes,'price'),rates:values(manual?.rates,'rate')};
@@ -182,6 +190,7 @@ function editor(){
     field(row,'asset','资产',{options:categories})+
     (row.asset==='股票'?field(row,'market','市场',{options:['HK','US']})+field(row,'name','股票名称',{required:true})+field(row,'symbol','股票代码',{required:true}):'')+
     (row.asset==='港币'?field(row,'cashKind','港币用途',{options:['港股打新资金','其他港币现金']}):'')+
+    (canAssignOwner(row.asset)?field(row,'owner','资产归属',{options:ownership}):'')+
     field(row,'platformType','平台类型',{options:types})+field(row,'platform','平台名称',{list:true,required:true})+
     field(row,'quantity','数量',{type:'number',required:true})+'</div><button type="button" class="portfolio-text-button portfolio-remove" data-action="remove" data-id="'+esc(row.id)+'">移除此项</button></fieldset>';
   }).join('')+'<details class="portfolio-manual" '+(edit.manualOpen?'open':'')+'><summary>手动报价（选填）</summary><div id="portfolio-manual-fields">'+manualEditor()+'</div></details><div class="portfolio-form-actions"><button type="button" data-action="add">新增持仓</button><button type="submit" class="portfolio-primary" '+(busy?'disabled':'')+'>保存持仓</button><button type="button" data-action="cancel" '+(busy?'disabled':'')+'>取消</button></div></form></section>';
@@ -305,12 +314,12 @@ function onClick(event){
  const {action,id,month,mode}=button.dataset;
  if(action==='retry'){load();return;}
  if(action==='update'){
-  edit??={version:data.version,rows:data.holdings.map(row=>({...row,quantity:String(row.quantity)})),manual:draftManual(data.manual),
+  edit??={version:data.version,rows:editableRows(data.holdings),manual:draftManual(data.manual),
    manualOpen:data.holdings.some(row=>row.asset==='股票'&&!data.market.quotes[quoteKey(row)])};
   dialog='update';notice='';
  }
  if(action==='snapshot'){dialog='snapshot';snapshotMode='capture';notice='';}
- if(action==='add')edit.rows.push({id:crypto.randomUUID(),asset:'BTC',quantity:'',platform:'',platformType:'交易所',market:'HK',symbol:'',name:'',cashKind:'港股打新资金'});
+ if(action==='add')edit.rows.push({id:crypto.randomUUID(),asset:'BTC',quantity:'',platform:'',platformType:'交易所',market:'HK',symbol:'',name:'',cashKind:'港股打新资金',owner:ownership[0]});
  if(action==='remove')edit.rows=edit.rows.filter(row=>row.id!==id);
  if(action==='cancel'){dialog='';edit=null;notice='';importRows=[];importName='';principal='';}
  if(action==='snapshot-mode'){snapshotMode=mode;notice='';}
@@ -330,6 +339,7 @@ function onInput(event){
  row[key]=field.value;
  if(key==='asset'){
   row.platformType=row.asset==='股票'?'券商':row.asset==='港币'?'银行':'交易所';
+  if(!canAssignOwner(row.asset))row.owner=ownership[0];
   row.market||='HK';row.cashKind||='港股打新资金';paint();
  }else if(key==='symbol'||key==='market'){
   const block=panel.querySelector('#portfolio-manual-fields');if(block)block.innerHTML=manualEditor();
@@ -359,7 +369,7 @@ window.portfolioMount=function(anchor){
 };
 window.addEventListener('resize',()=>{if(panel?.isConnected&&data)drawTrend(panel.querySelector('canvas'),data.snapshots);});
 window.addEventListener('beforeunload',event=>{
- if(edit&&(JSON.stringify(edit.rows)!==JSON.stringify(data?.holdings.map(row=>({...row,quantity:String(row.quantity)})))||JSON.stringify(edit.manual)!==JSON.stringify(draftManual(data?.manual)))){
+ if(edit&&(JSON.stringify(edit.rows)!==JSON.stringify(editableRows(data?.holdings))||JSON.stringify(edit.manual)!==JSON.stringify(draftManual(data?.manual)))){
   event.preventDefault();event.returnValue='';
  }
 });

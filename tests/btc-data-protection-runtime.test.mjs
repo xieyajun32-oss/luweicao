@@ -116,6 +116,21 @@ manual.value='130';
 manual.dispatchEvent(new win.Event('input',{bubbles:true}));
 submit('update');await settle();
 assert(portfolio().textContent.includes('1,820'));
+action('update');await settle();
+assert(!portfolio().querySelector('[data-field="owner"]'),'BTC has no ownership selector');
+action('add');
+const editLast=(key,value)=>{
+ const field=portfolio().querySelector('fieldset:last-of-type [data-field="'+key+'"]');field.value=value;
+ field.dispatchEvent(new win.Event('input',{bubbles:true}));
+};
+editLast('asset','U');editLast('owner','老谢');editLast('platform','隔离模拟交易所');editLast('quantity','100');
+const uQuote=portfolio().querySelector('[data-quote-key="U"]');
+uQuote.value='1';uQuote.dispatchEvent(new win.Event('input',{bubbles:true}));
+submit('update');await settle();
+const ownerSummary=portfolio().querySelector('.portfolio-owner-summary');
+assert(ownerSummary.textContent.includes('老谢资产'));assert(ownerSummary.textContent.includes('U 100'));assert(ownerSummary.textContent.includes('¥700.00'));
+assert(portfolio().querySelector('.portfolio-metrics').textContent.includes('¥2,520.00'),'the subset is already included in the overall total');
+
 
 action('snapshot');submit('snapshot');await settle();
 assert(portfolio().textContent.includes('月度快照已保存'));

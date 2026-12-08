@@ -60,3 +60,7 @@
 .portfolio-center .portfolio-manual{border:1px solid var(--portfolio-line);border-radius:8px;margin:8px 0;padding:8px;background:#fffefa}
 .portfolio-manual summary{cursor:pointer;font-size:.875rem;font-weight:600}
 .portfolio-manual .portfolio-muted{margin:7px 0}
+
+.portfolio-owner-summary{display:flex;flex-wrap:wrap;align-items:center;gap:5px 13px;margin-top:10px;padding:8px 9px;border-radius:7px;background:#edf3eb;font-size:.875rem}
+.portfolio-owner-summary span{white-space:nowrap;color:var(--portfolio-soft)}
+.portfolio-owner-summary b{color:var(--portfolio-text);font-variant-numeric:tabular-nums}

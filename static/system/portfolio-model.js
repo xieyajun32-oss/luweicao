@@ -1,5 +1,7 @@
 export const categories = ['BTC', 'ETH', '股票', '港币', 'U'];
 export const platforms = ['交易所', '钱包', '券商', '银行'];
+export const ownership = ['本人','老谢'];
+export const canAssignOwner = asset => asset==='U'||asset==='港币';
 export const markets = { HK: { currency: 'HKD', timeZone: 'Asia/Hong_Kong' }, US: { currency: 'USD', timeZone: 'America/New_York' } };
 const currency = { BTC: 'USD', ETH: 'USD', '港币': 'HKD', U: 'USD' };
 const safeText = value => typeof value === 'string' ? value.normalize('NFKC').trim().replace(/\s+/g, ' ') : '';
@@ -22,6 +24,8 @@ export function normalizeHoldings(rows) {
    !amount(row.quantity) || row.quantity < 0) invalid();
   ids.add(row.id);
   const { id, asset, quantity, platformType } = row;
+  const owner=row.owner??ownership[0];
+  if(!ownership.includes(owner)||owner!==ownership[0]&&!canAssignOwner(asset))invalid();
   const platform = safeText(row.platform);
   if (!platform || platform.length > 60) invalid();
   if (asset === '股票' && platformType !== '券商') invalid();
@@ -34,10 +38,10 @@ export function normalizeHoldings(rows) {
    (market === 'HK' ? !/^\d{4,5}$/.test(symbol) || !Number(symbol) : !/^[A-Z][A-Z0-9.-]{0,11}$/.test(symbol)))) invalid();
   const cashKind = asset === '港币' ? row.cashKind : '';
   if (asset === '港币' && !['港股打新资金', '其他港币现金'].includes(cashKind)) invalid();
-  const duplicateKey = [asset, market, symbol, cashKind, platform.toLowerCase()].join('|');
-  if (entries.has(duplicateKey)) throw Error('第 ' + (index+1) + ' 条持仓与前面的资产和平台重复，请合并数量');
+  const duplicateKey = [asset, market, symbol, cashKind, platform.toLowerCase(), owner].join('|');
+  if (entries.has(duplicateKey)) throw Error('第 ' + (index+1) + ' 条持仓与前面的资产、平台和归属重复，请合并数量');
   entries.add(duplicateKey);
-  return { id,asset,quantity,platform,platformType,market,symbol,name,cashKind };
+  return { id,asset,quantity,platform,platformType,market,symbol,name,cashKind,owner };
  });
 }
 export const quoteKey = row => row.asset === '股票' ? row.market + ':' + row.symbol : row.asset;
