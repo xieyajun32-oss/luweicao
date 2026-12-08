@@ -33,7 +33,7 @@ vm.runInContext("btcPlan.entries.push({...btcPlan.entries[0],id:'same-day-second
 const sameDay=JSON.parse(vm.runInContext('JSON.stringify(btcStatistics())',ctx));assert.equal(sameDay.days,1);assert.equal(sameDay.shares,14);assert.equal(sameDay.amount,600);assert(Math.abs(sameDay.average-600/(400/73825+200/50000))<1e-8);
 console.log('统计口径：同日两笔只计一天、未执行不计入、份数与金额累加、均价使用成交额和成交价自动估算的BTC数量：通过');
 
-vm.runInContext("btcPlan.entries[1].executionPrice=null",ctx);assert.equal(vm.runInContext('btcStatistics().average',ctx),null,'incomplete executed record must not produce partial average');vm.runInContext("btcPlan.entries[1].executionPrice=0",ctx);assert.equal(vm.runInContext('btcStatistics().average',ctx),null,'zero price never divides');
+vm.runInContext("btcPlan.entries[1].executionPrice=null",ctx);assert.equal(vm.runInContext('btcStatistics().average',ctx),73825,'an incomplete row does not suppress the estimated average from complete fills');vm.runInContext("btcPlan.entries[1].executionPrice=0",ctx);assert.equal(vm.runInContext('btcStatistics().average',ctx),73825,'zero price is excluded from the priced numerator and denominator');
 
 const funded=structuredClone(plan);funded.specialEntries[0].fundingSource='额外资金';const fundedSaved=await call('PUT',{plan:funded,expectedVersion:(await call('GET')).version});assert.equal(fundedSaved.verified,true);assert.deepEqual((await call('GET')).plan,funded);funded.specialEntries[0].fundingSource='unrecognized';assert.equal((await call('PUT',{plan:funded,expectedVersion:fundedSaved.version})).status,400);assert.equal((await call('GET')).plan.specialEntries[0].fundingSource,'额外资金');console.log('资金口径：旧记录无需迁移、额外资金保存回读、错误枚举拒绝且原记录保留：通过');
 
@@ -75,8 +75,8 @@ assert.match(evaluate("btcActiveTab='log';btcPanel()"),/<summary>历史执行记
 assert.match(evaluate('btcPanel()'),/btc-buy-total">250<\/td>/);
 assert.match(evaluate("btcActiveTab='plan';btcPanel()"),/<summary>历史策略<\/summary>/);
 assert.match(evaluate('btcPanel()'),/35,000／33,000／31,000／29,000/);
-assert.match(evaluate('btcExecutionMark("executed")'),/✔/);
-assert.match(evaluate('btcExecutionMark("skipped")'),/✖/);
+assert.match(evaluate('btcV3Status(btcPlan.entries[1])'),/type="checkbox" checked/);
+assert.match(evaluate('btcV3Status({...btcPlan.entries[1],executionStatus:"skipped"})'),/data-skipped/);
 const writesBeforeFailure=bodies.length;
 ctx.localStorage.setItem=()=>{throw Error('simulated quota failure')};
 await evaluate('btcSave()');

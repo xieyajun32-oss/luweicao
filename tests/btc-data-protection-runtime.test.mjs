@@ -67,10 +67,11 @@ await btcAPI.onRequest({env:btcEnv,request:new Request('https://preview.test/api
 let offline=false;const fallbackFetch=win.fetch;
 win.fetch=async(url,init={})=>{const u=new URL(url,'https://preview.test');if(u.pathname!=='/api/investments/btc')return fallbackFetch(url,init);if(offline)throw Error('Anonymous offline');return btcAPI.onRequest({env:btcEnv,request:new Request(u.href,{method:init.method||'GET',body:init.body})})};
 win.eval("go('五个领域');selectDomain(1)");await settle();win.eval("btcSelectTab('log')");await settle();
-assert.equal(doc.querySelector('[aria-label="成交额"]').value,'100');assert(doc.querySelector('#btc-overall').textContent.includes('400'));assert(doc.querySelector('#btc-protection-status'));assert(doc.querySelector('.btc-tabs'));
+assert.equal(doc.querySelector('[aria-label="成交额"]').value,'100');assert(doc.querySelector('#btc-statistics').textContent.includes('400'));assert(doc.querySelector('#btc-protection-status'));assert(doc.querySelector('.btc-tabs'));assert.equal(doc.querySelector('.btc-plan').lastElementChild.className,'btc-backup');
+assert(!doc.querySelector('#app .domain-intro'));assert(![...doc.querySelectorAll('#app h2')].some(h=>h.textContent==='资料入口 · 已归档资料'));
 const amount=doc.querySelector('[aria-label="成交额"]');amount.value='250';win.Function(amount.getAttribute('oninput')).call(amount);assert.equal(JSON.parse(win.localStorage.getItem('reed-btc-draft-v1')).plan.entries[0].amount,250);await win.eval('btcSave()');
 let saved=JSON.parse(sql.prepare("SELECT value FROM reed_connections WHERE id='btc-investment-plan'").get().value);assert.equal(saved.entries[0].amount,250);assert.equal(saved.specialEntries[0].amount,300);assert.deepEqual(saved.custom,{preserve:'original'});assert(!win.localStorage.getItem('reed-btc-draft-v1'));assert(doc.querySelector('#btc-save-status').textContent.includes('服务器历史版本已保留'));
-await win.eval('btcReadHistory()');assert(doc.querySelector('.btc-plan details').textContent.includes('保存版本'));const historyID=win.eval('btcHistory.at(-1).id');await win.eval('btcReadSnapshot('+historyID+')');assert(doc.querySelector('.btc-plan pre').textContent.includes('Anonymous original'));
+await win.eval('btcReadHistory()');assert(doc.querySelector('.btc-backup details').textContent.includes('保存版本'));const historyID=win.eval('btcHistory.at(-1).id');await win.eval('btcReadSnapshot('+historyID+')');assert(doc.querySelector('.btc-plan pre').textContent.includes('Anonymous original'));
 offline=true;win.eval("btcSetField('runtime-daily','note','Anonymous retained unsaved input')");await win.eval('btcSave()');assert(doc.querySelector('#btc-save-status').textContent.includes('保存失败'));assert(win.localStorage.getItem('reed-btc-draft-v1').includes('retained unsaved input'));assert.equal(JSON.parse(sql.prepare("SELECT value FROM reed_connections WHERE id='btc-investment-plan'").get().value).entries[0].note,'Anonymous original');
 await win.eval('btcReloadCloud()');assert(!win.eval('btcLoaded'));assert(win.localStorage.getItem('reed-btc-draft-v1'));offline=false;await win.eval('btcReloadCloud()');assert(win.eval('btcConflict'));assert(doc.querySelector('[aria-label="成交额"]').disabled);assert(doc.querySelector('.btc-plan [role="alert"]').textContent.includes('本机内容'));win.eval('btcUseDraft()');await win.eval('btcSave()');assert.equal(JSON.parse(sql.prepare("SELECT value FROM reed_connections WHERE id='btc-investment-plan'").get().value).entries[0].note,'Anonymous retained unsaved input');
 // The visible unlock action refreshes the cloud and archives stale local content, without PUT.
@@ -102,8 +103,8 @@ setInput('BTC价格','46000');setInput('金金倍数','5');setInput('成交价',
 assert.equal(newRow.querySelector('.btc-buy-total').textContent,'250');
 const status=newRow.querySelector('[aria-label="是否执行"]');
 const selectStatus=async value=>{status.value=value;win.Function(status.getAttribute('onchange')).call(status);await win.eval('btcSave()')};
-await selectStatus('skipped');assert.equal(newRow.querySelector('.btc-v3-status').textContent,'✖');
-await selectStatus('executed');assert.equal(newRow.querySelector('.btc-v3-status').textContent,'✔');
+await selectStatus('skipped');assert(newRow.querySelector('.btc-v3-done').hasAttribute('data-skipped'));
+const checkbox=newRow.querySelector('[aria-label="勾选已执行"]');checkbox.checked=true;win.Function(checkbox.getAttribute('onchange')).call(checkbox);await win.eval('btcSave()');assert(checkbox.checked);assert.equal(status.value,'executed');
 saved=JSON.parse(sql.prepare("SELECT value FROM reed_connections WHERE id='btc-investment-plan'").get().value);
 assert.deepEqual(saved.entries[0],legacyBefore);assert.equal(saved.entries[1].executionStatus,'executed');
 assert(doc.querySelector('#btc-statistics').textContent.includes('500'));

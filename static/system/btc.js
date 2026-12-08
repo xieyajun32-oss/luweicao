@@ -86,7 +86,16 @@ function btcInput(row,key,label,type='number',special=false){const value=type===
 function btcDone(row,special=false){return '<label class="btc-done"><input type="checkbox" '+(row.executed?'checked':'')+' '+(!btcLoaded||btcConflict?'disabled':'')+' aria-label="是否执行" onchange="btcToggleExecuted(\''+btcEsc(row.id)+'\',this.checked,'+special+')"><span>'+(row.executed?'已执行':'待执行')+'</span></label>'}
 function btcEntryRow(row,index){const tier=btcTier(row.btcPrice);return '<tr id="btc-row-'+btcEsc(row.id)+'"><td>'+(index+1)+'</td><td>'+btcInput(row,'date','日期','date')+'</td><td>'+btcInput(row,'btcPrice','BTC价格')+'</td><td class="btc-tier">'+(tier?btcEsc(tier.label):'待获取 BTC 价格')+'</td><td class="btc-price-parts">'+(tier?.n??'—')+'</td><td>'+btcInput(row,'jinjinMultiple','金金份数')+'</td><td class="btc-share-total">'+(btcShares(row)??'—')+'</td><td>'+btcInput({...row,ma200Shares:row.ma200Shares??0},'ma200Shares','ma200加投份数')+'</td><td class="btc-buy-total">'+(btcTotalShares(row)??'—')+'</td><td>'+btcInput(row,'executionPrice','成交价')+'</td><td>'+btcInput(row,'amount','成交额')+'</td><td>'+btcDone(row)+'</td><td>'+btcInput(row,'note','备注','text')+'</td></tr>'}
 function btcEstimatedQuantity(row){const amount=btcNumber(row.amount),price=btcNumber(row.executionPrice);return amount!==null&&amount>0&&price!==null&&price>0?amount/price:null}
-function btcTradeTotals(rows){let amount=0,quantity=0,missingTradeData=false;for(const row of rows){amount+=btcNumber(row.amount)??0;const q=btcEstimatedQuantity(row);if(q===null)missingTradeData=true;else quantity+=q}return{amount,quantity,missingTradeData,count:rows.length,average:rows.length&&!missingTradeData&&quantity>0?amount/quantity:null}}
+function btcTradeTotals(rows){
+ let amount=0,pricedAmount=0,quantity=0,missingTradeData=false;
+ for(const row of rows){
+  const value=btcNumber(row.amount)??0,q=btcEstimatedQuantity(row);
+  amount+=value;
+  if(q===null)missingTradeData=true;
+  else{pricedAmount+=value;quantity+=q}
+ }
+ return {amount,quantity,missingTradeData,count:rows.length,average:quantity>0?pricedAmount/quantity:null};
+}
 function btcValidConfig(value){
  if(!value||typeof value!=='object'||Object.keys(value).length!==9)return false;
  const {dcaBudget,dipBudget,shareValue,longTermPrice,balancedPrice,dipOrderAmount,dipPrices,endDate,schema}=value;
@@ -125,19 +134,18 @@ function btcInvestmentTotals(){
  return {all:btcTradeTotals(rows),dca,dip,leverage,budget,position:budget?(dca.amount+dip.amount)/budget*100:null};
 }
 function btcFormat(value){return typeof value==='number'?value.toLocaleString('zh-CN',{maximumFractionDigits:2}):value??'—'}
-function btcAverage(t){return t.average===null&&t.count?'待补齐成交价或成交额':t.average}
+function btcAverage(t){return t.average===null&&t.count?'无完整成交':t.average}
 function btcStatCards(id,items){return '<div class="btc-statistics'+(id==='btc-overall-summary'?' btc-overall':'')+'" id="'+id+'">'+items.map(([label,value])=>'<div><span>'+label+'</span><strong>'+btcFormat(btcLoaded?value:null)+'</strong></div>').join('')+'</div>'}
 function btcOverallPanel(){
  const t=btcInvestmentTotals(),c=btcConfig(),dcaLeft=c?c.dcaBudget-t.dca.amount:null,dipLeft=c?c.dipBudget-t.dip.amount:null;
  return '<div id="btc-overall" class="btc-overall-wrap">'+btcStatCards('btc-overall-summary',[
-  ['合计买入金额（美元）',t.all.amount],['买入单价（美元/BTC，估算）',btcAverage(t.all)],
   ['买入总仓位占比',t.position===null?null:btcFormat(t.position)+'%'],['定投剩余资金（美元）',dcaLeft],['定投剩余份数',c?dcaLeft/c.shareValue:null],
   ['抄底剩余资金（美元）',dipLeft],['抄底剩余比例',c?btcFormat(dipLeft/c.dipBudget*100)+'%':null]
- ])+'<p class="btc-footnote">历史和当前记录合并，仅按已执行成交额计入。总仓位占比按已用定投及抄底资金 ÷ 两类配置预算之和计算。杠杆成交计入买入总额和估算均价，单独计资金口径。历史「额外资金」按抄底资金计入。已执行记录缺少成交额时，余额按已填金额估算。</p></div>';
+ ])+'<p class="btc-footnote">成交额合计含所有已执行且已填金额的记录。均价用成交价和成交额齐全的已执行记录计算，缺项暂不计入均价。总仓位占比按已用定投及抄底资金 ÷ 两类配置预算之和计算。杠杆成交计入买入总额和估算均价，单独计资金口径。历史「额外资金」按抄底资金计入。已执行记录缺少成交额时，余额按已填金额估算。</p></div>';
 }
 function btcStatisticsPanel(){
- const t=btcStatistics();
- return btcStatCards('btc-statistics',[['合计定投总天数',t.days],['定投总份数',t.shares],['定投总额（美元）',t.amount],['定投均价（美元/BTC）',btcAverage(t)]]);
+ const t=btcStatistics(),all=btcInvestmentTotals().all;
+ return btcStatCards('btc-statistics',[['合计定投总天数',t.days],['定投总份数',t.shares],['定投总额（美元）',t.amount],['定投均价（美元/BTC）',btcAverage(t)],['合计买入金额（美元）',all.amount],['买入单价（美元/BTC，估算）',btcAverage(all)]]);
 }
 function btcSpecialStatisticsPanel(){
  const rows=btcExecuted(btcPlan.specialEntries),t=btcTradeTotals(rows);
@@ -154,10 +162,14 @@ function btcSpecialPanel(){return '<section class="btc-paper btc-log"><div class
 const btcV3Headers=['编号','日期','BTC价格','价格区间','链上价格倍数','金金倍数','执行份数','理论买入金额','成交价','成交额','资金口径','是否执行','备注'];
 const btcExecutionStates={pending:'待执行',executed:'已执行',skipped:'未执行'};
 function btcV3Status(row){
- const status=row.executionStatus;
- return '<select aria-label="是否执行" '+(!btcLoaded||btcConflict?'disabled ':'')+'onchange="btcSetExecutionStatus(\''+btcEsc(row.id)+'\',this)">'+Object.entries(btcExecutionStates).map(([value,label])=>'<option value="'+value+'" '+(status===value?'selected':'')+'>'+label+'</option>').join('')+'</select> <span class="btc-v3-status" aria-hidden="true">'+btcExecutionMark(status)+'</span>';
+ const status=row.executionStatus,disabled=!btcLoaded||btcConflict?'disabled ':'',id=btcEsc(row.id);
+ const selected=status==='skipped'?' data-skipped="true"':'';
+ return '<span class="btc-done btc-v3-done"'+selected+'><input aria-label="勾选已执行" type="checkbox" '+disabled+
+  (status==='executed'?'checked ':'')+'onchange="btcSetExecutionStatus(\''+id+'\',this.checked?\'executed\':\'pending\',this.parentElement)">'+
+  '<select aria-label="是否执行" '+disabled+'onchange="btcSetExecutionStatus(\''+id+'\',this.value,this.parentElement)">'+
+  Object.entries(btcExecutionStates).map(([value,label])=>'<option value="'+value+'" '+(status===value?'selected':'')+'>'+label+'</option>').join('')+
+  '</select></span>';
 }
-function btcExecutionMark(status){return status==='executed'?'<span style="color:#16803c">✔</span>':status==='skipped'?'<span style="color:#bd2929">✖</span>':''}
 function btcV3Cells(row){
  const tier=btcV3Tier(row.btcPrice),shares=btcV3Shares(row);
  return {'btc-tier':tier?.label,'btc-price-parts':tier?.multiple,'btc-share-total':shares,'btc-buy-total':shares===null?null:shares*btcConfig().shareValue};
@@ -242,7 +254,7 @@ async function btcActivateFromLink(){
 }
 window.addEventListener('load',btcActivateFromLink);
 function btcV3Log(entries,history){
- return btcStatisticsPanel()+'<section class="btc-paper btc-log"><div class="btc-section-head"><h3>BTC 买入执行记录</h3></div><div class="btc-log-scroll"><table class="btc-log-table"><thead><tr>'+
+ return '<section class="btc-paper btc-log"><div class="btc-section-head"><h3>BTC 买入执行记录</h3></div><div class="btc-log-scroll"><table class="btc-log-table"><thead><tr>'+
  btcV3Headers.map(label=>'<th>'+label+'</th>').join('')+'</tr></thead><tbody>'+entries.map((row,index)=>btcV3Row(row,history.length+index)).join('')+
  '</tbody></table></div><p class="btc-footnote">价格和成交额按美元填写。理论买入金额按单日期份数计算，周日合并下单时按实填入成交额。</p>'+btcSaveLine()+'</section>'+
  btcHistoryLog(history);
@@ -250,7 +262,7 @@ function btcV3Log(entries,history){
 function btcHistoryLog(entries){return '<details class="btc-paper"><summary>历史执行记录</summary><section class="btc-paper btc-log"><div class="btc-section-head"><div><h3>历史 BTC 买入执行记录</h3></div></div><div class="btc-log-scroll"><table class="btc-log-table"><thead><tr><th>编号</th><th>日期</th><th>BTC 价格（美元）</th><th>自动判定价格区间</th><th>价格份数</th><th>金金份数</th><th class="btc-revised">定投份数</th><th class="btc-revised">ma200加投份数</th><th class="btc-revised">合计买入份数</th><th>成交价（美元）</th><th>成交额（美元）</th><th>是否执行</th><th>备注</th></tr></thead><tbody>'+(btcLoading?'':entries.map(btcEntryRow).join(''))+'</tbody></table></div><p class="btc-footnote">定投份数 = 价格份数 + 金金份数；MA200 加投份数手动填入；合计买入份数 = 定投份数 + MA200 加投份数。</p></section></details>'}
 function btcPanel(){
  const entries=btcPlan.entries||[],rulesTab=btcActiveTab==='plan';
- return '<section class="card btc-plan"><header class="btc-head"><div><h2>BTC 投资计划</h2><p>投资与资产 · 按计划记录，执行结果单独留痕</p></div><span>计划更新：2026-12-08 · 第三版</span></header>'+btcOverallPanel()+btcProtectionPanel()+'<p id="btc-protection-status" role="status">'+btcEsc(btcStatusText())+'</p><div class="btc-tabs" role="tablist" aria-label="BTC投资计划页面"><button role="tab" aria-selected="'+rulesTab+'" onclick="btcSelectTab(\'plan\')">计划规则</button><button role="tab" aria-selected="'+(btcActiveTab==='log')+'" onclick="btcSelectTab(\'log\')">买入执行记录</button><button role="tab" aria-selected="'+(btcActiveTab==='special')+'" onclick="btcSelectTab(\'special\')">特殊情况执行记录</button></div>'+(rulesTab?btcV3Rules()+'<details class="btc-paper"><summary>历史策略</summary><div class="btc-rule-grid"><section class="btc-paper"><div class="btc-section-head"><h3>定投规则</h3><small>计划有效期至 2027-03-30，或资金投入完为止</small></div><div class="btc-rules-list"><div><b>底仓</b><span>无</span></div><div><b>定投资金</b><span>剩余资金平均分成 1,000 份，每份 100 美元</span></div><div><b>价格份数</b><span>75,000–80,000：投 1 份；低于 75,000 后，每下跌 2,500 再加投 1 份；80,000 以上不投。</span></div><div class="btc-revised"><b>MA200 周均线</b><span>MA200 周均线以下，定投份数翻倍；MA200 加投份数手动填入。</span></div><div><b>时间频率</b><span>每日定投。单次投入份数按“价格份数 + 资金区间固定定投倍数”计算。</span></div></div><table class="btc-rule-table"><thead><tr><th>BTC 价格区间（美元）</th><th>价格份数</th><th>操作</th></tr></thead><tbody><tr><td>80,000 以上</td><td>0</td><td>不投</td></tr><tr><td>75,000–80,000</td><td>1</td><td>小额定投</td></tr><tr><td>72,500–75,000</td><td>2</td><td>加一点</td></tr><tr><td>70,000–72,500</td><td>3</td><td>继续加</td></tr><tr><td>67,500–70,000</td><td>4</td><td>明显加速</td></tr><tr><td>65,000–67,500</td><td>5</td><td>加速买</td></tr><tr><td>62,500–65,000</td><td>6</td><td>加速买</td></tr><tr><td>60,000–62,500</td><td>7</td><td>重视机会</td></tr><tr><td>60,000 以下</td><td>8</td><td>重视机会</td></tr></tbody></table><p class="btc-footnote">“资金区间固定定投倍数”沿用原计划口径；样稿未擅自补充其计算档位。</p></section><section class="btc-paper btc-side"><h3>特殊触发与资金口径</h3><table class="btc-trigger-table"><thead><tr><th>系统</th><th>触发条件</th><th>动作</th><th>资金口径</th></tr></thead><tbody><tr class="btc-revised"><td>恐慌指数</td><td>10–15</td><td>买入 30 份</td><td>定投资金</td></tr><tr class="btc-revised"><td>恐慌指数</td><td>10 以下</td><td>买入 60 份</td><td>定投资金</td></tr><tr><td>右侧</td><td>突破 MA120</td><td class="btc-revised">买入剩余仓位 50%</td><td>定投资金</td></tr><tr><td>右侧</td><td>突破年线</td><td>买入剩余全部仓位</td><td>定投资金</td></tr><tr><td>抄底 1</td><td>BTC 到 55,000</td><td>额外抄底 10%</td><td>额外资金</td></tr><tr><td>抄底 2</td><td>BTC 到 51,000</td><td>额外抄底 20%</td><td>额外资金</td></tr><tr><td>抄底 3</td><td>BTC 到 47,000</td><td>额外抄底 30%</td><td>额外资金</td></tr><tr><td>抄底 4</td><td>BTC 到 43,000</td><td>额外抄底 40%</td><td>额外资金</td></tr></tbody></table><h4>右侧原则</h4><p>若价格下跌后再次突破 MA120，买入剩余仓位的 50%；若价格突破年线将剩余资金全部买入，买入后不卖，如果再有跌破年线的时候，准备现金仓位打入。</p><h4>卖出原则</h4><p>买入后定投部分在下一轮牛市来临之前不卖出，均线部分视具体情况而定（根据趋势提前定）。</p></section></div></details>':btcActiveTab==='special'?btcSpecialPanel():btcV3Log(entries.filter(btcIsV3),entries.filter(row=>!btcIsV3(row))))+'</section>'
+ return '<section class="card btc-plan"><header class="btc-head"><div><h2>BTC 投资计划</h2></div><span>计划更新：2026-12-08 · 第三版</span></header>'+btcStatisticsPanel()+btcOverallPanel()+'<div class="btc-tabs" role="tablist" aria-label="BTC投资计划页面"><button role="tab" aria-selected="'+rulesTab+'" onclick="btcSelectTab(\'plan\')">计划规则</button><button role="tab" aria-selected="'+(btcActiveTab==='log')+'" onclick="btcSelectTab(\'log\')">买入执行记录</button><button role="tab" aria-selected="'+(btcActiveTab==='special')+'" onclick="btcSelectTab(\'special\')">特殊情况执行记录</button></div>'+(rulesTab?btcV3Rules()+'<details class="btc-paper"><summary>历史策略</summary><div class="btc-rule-grid"><section class="btc-paper"><div class="btc-section-head"><h3>定投规则</h3><small>计划有效期至 2027-03-30，或资金投入完为止</small></div><div class="btc-rules-list"><div><b>底仓</b><span>无</span></div><div><b>定投资金</b><span>剩余资金平均分成 1,000 份，每份 100 美元</span></div><div><b>价格份数</b><span>75,000–80,000：投 1 份；低于 75,000 后，每下跌 2,500 再加投 1 份；80,000 以上不投。</span></div><div class="btc-revised"><b>MA200 周均线</b><span>MA200 周均线以下，定投份数翻倍；MA200 加投份数手动填入。</span></div><div><b>时间频率</b><span>每日定投。单次投入份数按“价格份数 + 资金区间固定定投倍数”计算。</span></div></div><table class="btc-rule-table"><thead><tr><th>BTC 价格区间（美元）</th><th>价格份数</th><th>操作</th></tr></thead><tbody><tr><td>80,000 以上</td><td>0</td><td>不投</td></tr><tr><td>75,000–80,000</td><td>1</td><td>小额定投</td></tr><tr><td>72,500–75,000</td><td>2</td><td>加一点</td></tr><tr><td>70,000–72,500</td><td>3</td><td>继续加</td></tr><tr><td>67,500–70,000</td><td>4</td><td>明显加速</td></tr><tr><td>65,000–67,500</td><td>5</td><td>加速买</td></tr><tr><td>62,500–65,000</td><td>6</td><td>加速买</td></tr><tr><td>60,000–62,500</td><td>7</td><td>重视机会</td></tr><tr><td>60,000 以下</td><td>8</td><td>重视机会</td></tr></tbody></table><p class="btc-footnote">“资金区间固定定投倍数”沿用原计划口径；样稿未擅自补充其计算档位。</p></section><section class="btc-paper btc-side"><h3>特殊触发与资金口径</h3><table class="btc-trigger-table"><thead><tr><th>系统</th><th>触发条件</th><th>动作</th><th>资金口径</th></tr></thead><tbody><tr class="btc-revised"><td>恐慌指数</td><td>10–15</td><td>买入 30 份</td><td>定投资金</td></tr><tr class="btc-revised"><td>恐慌指数</td><td>10 以下</td><td>买入 60 份</td><td>定投资金</td></tr><tr><td>右侧</td><td>突破 MA120</td><td class="btc-revised">买入剩余仓位 50%</td><td>定投资金</td></tr><tr><td>右侧</td><td>突破年线</td><td>买入剩余全部仓位</td><td>定投资金</td></tr><tr><td>抄底 1</td><td>BTC 到 55,000</td><td>额外抄底 10%</td><td>额外资金</td></tr><tr><td>抄底 2</td><td>BTC 到 51,000</td><td>额外抄底 20%</td><td>额外资金</td></tr><tr><td>抄底 3</td><td>BTC 到 47,000</td><td>额外抄底 30%</td><td>额外资金</td></tr><tr><td>抄底 4</td><td>BTC 到 43,000</td><td>额外抄底 40%</td><td>额外资金</td></tr></tbody></table><h4>右侧原则</h4><p>若价格下跌后再次突破 MA120，买入剩余仓位的 50%；若价格突破年线将剩余资金全部买入，买入后不卖，如果再有跌破年线的时候，准备现金仓位打入。</p><h4>卖出原则</h4><p>买入后定投部分在下一轮牛市来临之前不卖出，均线部分视具体情况而定（根据趋势提前定）。</p></section></div></details>':btcActiveTab==='special'?btcSpecialPanel():btcV3Log(entries.filter(btcIsV3),entries.filter(row=>!btcIsV3(row))))+'<footer class="btc-backup">'+btcProtectionPanel()+'<p id="btc-protection-status" role="status">'+btcEsc(btcStatusText())+'</p></footer></section>'
 }
 function btcSelectTab(tab){btcActiveTab=tab;render()}
 function btcSetField(id,key,value,special=false){if(!btcLoaded||btcConflict)return;const row=(special?btcPlan.specialEntries:btcPlan.entries)?.find(x=>x.id===id);if(!row)return;row[key]=['date','note','condition','strategy','fundingSource'].includes(key)?value:btcNumber(value);const el=document.getElementById('btc-row-'+id);if(!special&&el&&btcIsV3(row)){for(const [className,value] of Object.entries(btcV3Cells(row)))el.querySelector('.'+className).textContent=btcFormat(value)}else if(!special&&el){const tier=btcTier(row.btcPrice);el.querySelector('.btc-tier').textContent=tier?tier.label:'待获取 BTC 价格';el.querySelector('.btc-price-parts').textContent=tier?tier.n:'—';el.querySelector('.btc-share-total').textContent=btcShares(row)??'—';el.querySelector('.btc-buy-total').textContent=btcTotalShares(row)??'—'}btcRememberDraft();clearTimeout(btcAutoTimer);btcAutoTimer=setTimeout(()=>btcSave(),500);btcRefreshStatistics();btcSetStatus(btcStatusText())}
@@ -276,13 +288,15 @@ function btcSave(){
  return btcSavePromise;
 }
 function btcToggleExecuted(id,checked,special=false){if(!btcLoaded||btcConflict)return;const row=(special?btcPlan.specialEntries:btcPlan.entries)?.find(x=>x.id===id);if(!row)return;row.executed=!!checked;const label=document.querySelector('#btc-'+(special?'special-':'row-')+id+' .btc-done span');if(label)label.textContent=row.executed?'已执行':'待执行';btcRefreshStatistics();btcSave()}
-function btcSetExecutionStatus(id,select){
- if(!btcLoaded||btcConflict||!Object.hasOwn(btcExecutionStates,select.value))return;
+function btcSetExecutionStatus(id,status,control){
+ if(!btcLoaded||btcConflict||!Object.hasOwn(btcExecutionStates,status))return;
  const row=btcPlan.entries.find(item=>item.id===id&&btcIsV3(item));
  if(!row)return;
- row.executionStatus=select.value;
- row.executed=select.value==='executed';
- select.parentElement.querySelector('.btc-v3-status').innerHTML=btcExecutionMark(select.value);
+ row.executionStatus=status;
+ row.executed=status==='executed';
+ control.toggleAttribute('data-skipped',status==='skipped');
+ control.querySelector('input').checked=row.executed;
+ control.querySelector('select').value=status;
  btcRefreshStatistics();
  btcSave();
 }
@@ -298,7 +312,7 @@ function btcAddEntry(special=false){
  btcRememberDraft();render();btcSave();
 }
 window.addEventListener('beforeunload',event=>{if(btcLoaded&&(btcSaveBusy||JSON.stringify(btcPlan)!==btcSavedSnapshot)){btcRememberDraft();event.preventDefault();event.returnValue=''}});
-const btcPreviousRender=render;render=function(){btcPreviousRender();if(page==='五个领域'&&activeDomain===1){const intro=$('#app .domain-intro')?.parentElement;if(intro){intro.insertAdjacentHTML('afterend',btcPanel());btcEnsureLoaded()}}};
+const btcPreviousRender=render;render=function(){btcPreviousRender();if(page==='五个领域'&&activeDomain===1){const tabs=$('#app .domain-tabs');if(tabs){tabs.insertAdjacentHTML('afterend',btcPanel());btcEnsureLoaded()}}};
 
 
 function btcCheckFreshness(){if(page==='五个领域'&&activeDomain===1&&typeof document!=='undefined'&&!document.hidden)btcEnsureLoaded(true)}
