@@ -56,3 +56,7 @@
 .portfolio-subtabs{margin:8px 0}
 @media(max-width:790px){.portfolio-grid{grid-template-columns:1fr}.portfolio-fields{grid-template-columns:repeat(2,minmax(100px,1fr))}}
 @media(max-width:520px){.portfolio-center .portfolio-paper{padding:11px}.portfolio-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.portfolio-metrics>div:first-child{grid-column:1/-1}.portfolio-allocation{grid-template-columns:1fr}.portfolio-ring{margin:auto}.portfolio-month-bar small{display:none}.investment-project-tabs[aria-label="投资与资产"]{flex-wrap:nowrap;overflow-x:auto}.investment-project-tabs[aria-label="投资与资产"] button{white-space:nowrap;padding:7px 8px;font-size:.875rem}}
+
+.portfolio-center .portfolio-manual{border:1px solid var(--portfolio-line);border-radius:8px;margin:8px 0;padding:8px;background:#fffefa}
+.portfolio-manual summary{cursor:pointer;font-size:.875rem;font-weight:600}
+.portfolio-manual .portfolio-muted{margin:7px 0}

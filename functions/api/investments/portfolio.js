@@ -1,12 +1,14 @@
 import { reply, validSession } from '../../../lib/owner-auth.js';
-import { amount, categories, markets, monthInChina, normalizeHoldings, positive, quoteCurrency, quoteKey, validMonth, valueHoldings } from '../../../static/system/portfolio-model.js';
+import { amount, categories, markets, monthInChina, normalizeHoldings, positive, quoteCurrency, quoteKey, validMonth, valueHoldings, withManualMarket } from '../../../static/system/portfolio-model.js';
 
 const json = JSON.stringify;
 const now = () => new Date().toISOString();
 const quotesTTL = 15*60*1000;
 const ratesTTL = 6*60*60*1000;
 const cryptoPairs = { BTC:'BTC-USD', ETH:'ETH-USD', U:'USDT-USD' };
+const krakenPairs = { BTC:'XBTUSD', ETH:'ETHUSD', U:'USDTUSD' };
 const emptyMarket = () => ({quotes:{},rates:{},issues:{}});
+const currentState = row => Array.isArray(row?.data)?{holdings:row.data,manual:{}}:row?.data??{holdings:[],manual:{}};
 class BadRequest extends Error {}
 
 async function database(env) {
@@ -50,9 +52,17 @@ async function stockQuote(row, env) {
  return {price:Number(bar.close),at:bar.datetime,checkedAt:now(),source:'Twelve Data'};
 }
 async function cryptoQuote(key) {
- const data=await fetchJson('https://api.exchange.coinbase.com/products/'+cryptoPairs[key]+'/ticker');
- if (!positive(Number(data.price))||!Number.isFinite(Date.parse(data.time))) throw Error('币价或时间无效');
- return {price:Number(data.price),at:data.time,checkedAt:now(),source:'Coinbase Exchange'};
+ try{
+  const data=await fetchJson('https://api.kraken.com/0/public/Trades?pair='+krakenPairs[key]+'&count=1');
+  const entries=Object.entries(data.result??{}).find(([name,trades])=>name!=='last'&&Array.isArray(trades));
+  const latest=entries?.[1].at(-1),price=Number(latest?.[0]),timestamp=Number(latest?.[2])*1000;
+  if(data.error?.length||!positive(price)||!positive(timestamp))throw Error('Kraken 报价或时间无效');
+  return {price,at:new Date(timestamp).toISOString(),checkedAt:now(),source:'Kraken'};
+ }catch{
+  const data=await fetchJson('https://api.exchange.coinbase.com/products/'+cryptoPairs[key]+'/ticker');
+  if (!positive(Number(data.price))||!Number.isFinite(Date.parse(data.time))) throw Error('币价或时间无效');
+  return {price:Number(data.price),at:data.time,checkedAt:now(),source:'Coinbase Exchange'};
+ }
 }
 async function rateQuotes() {
  const data=await fetchJson('https://api.frankfurter.dev/v1/latest?base=USD&symbols=CNY,HKD');
@@ -158,9 +168,28 @@ async function readBody(request){
  if(raw.length>350000)throw new BadRequest('内容过多，请分批录入');
  try{return JSON.parse(raw)}catch{throw new BadRequest('请求格式不正确');}
 }
+function validateManual(input,previous,holdings){
+ const priceKeys=[...new Set(holdings.filter(row=>row.asset!=='港币').map(quoteKey))];
+ const rateKeys=[...new Set(holdings.map(quoteCurrency).filter(unit=>unit!=='CNY'))];
+ if(input!==undefined&&(!input||typeof input!=='object'||Array.isArray(input)))throw new BadRequest('手填行情格式不正确');
+ const read=(group,keys,field)=>{
+  const provided=input?.[group];
+  if(provided!==undefined&&(!provided||typeof provided!=='object'||Array.isArray(provided)))throw new BadRequest('手填行情格式不正确');
+  const output={};
+  for(const key of keys){
+   const original=previous?.[group]?.[key];
+   const value=provided&&Object.hasOwn(provided,key)?provided[key]:original?.[field];
+   if(value==null)continue;
+   if(!amount(value)||!positive(value))throw new BadRequest(key+' 的手填行情必须为大于 0 的数字');
+   output[key]=original?.[field]===value?original:{[field]:value,at:now(),source:'手动录入'};
+  }
+  return output;
+ };
+ return {quotes:read('quotes',priceKeys,'price'),rates:read('rates',rateKeys,'rate')};
+}
 async function loadPage(db) {
  const [current,market,snapshots]=await Promise.all([stateRow(db,'holdings'),stateRow(db,'market'),monthly(db)]);
- return {holdings:current?.data??[],version:current?.version??null,market:market?.data??emptyMarket(),snapshots};
+ return {...currentState(current),version:current?.version??null,market:market?.data??emptyMarket(),snapshots};
 }
 export async function onRequest({request,env}){
  try{
@@ -175,25 +204,27 @@ export async function onRequest({request,env}){
   if(request.method==='PUT'){
    const holdings=validateDraft(body.holdings),previous=await stateRow(db,'holdings');
    if(body.expectedVersion!==(previous?.version??null))return conflict('另一页面更新了持仓。当前输入已保留，请核对后重试。');
-   const payload=json(holdings),version=new Date(Math.max(Date.now(),(Date.parse(previous?.version)||0)+1)).toISOString();
+   const manual=validateManual(body.manual,currentState(previous).manual,holdings);
+   const payload=json({holdings,manual}),version=new Date(Math.max(Date.now(),(Date.parse(previous?.version)||0)+1)).toISOString();
    const result=previous
     ?await db.prepare('UPDATE reed_portfolio_state SET payload=?,version=? WHERE id=? AND version=?').bind(payload,version,'holdings',previous.version).run()
     :await db.prepare('INSERT OR IGNORE INTO reed_portfolio_state (id,payload,version) VALUES (?,?,?)').bind('holdings',payload,version).run();
    if(!result.meta.changes)return conflict('持仓版本发生变动，请核对后重试。');
    const check=await stateRow(db,'holdings');
    if(check?.version!==version||check.payload!==payload)return conflict('持仓保存后版本已变化，请重新核对。');
-   return reply({holdings,version,verified:true});
+   return reply({holdings,manual,version,verified:true});
   }
   if(body.action==='quotes'){
    const current=await stateRow(db,'holdings');
-   const holdings=current?.data??[];
+   const {holdings}=currentState(current);
    return reply({market:await refreshMarket(db,env,holdings)});
   }
   if(body.action==='snapshot'){
    const [current,market]=await Promise.all([stateRow(db,'holdings'),stateRow(db,'market')]);
    if(body.expectedVersion!==(current?.version??null))return conflict('持仓有更新，请重新核对再保存快照。');
    if(!current)throw new BadRequest('请先保存当前持仓，再保存月度快照');
-   const valuation=valueHoldings(current.data,market?.data?.quotes,market?.data?.rates);
+   const {holdings,manual}=currentState(current),effective=withManualMarket(market?.data,manual);
+   const valuation=valueHoldings(holdings,effective.quotes,effective.rates);
    if(valuation.missing)throw new BadRequest('部分资产还没有有效报价或汇率，不能保存不完整的月度快照');
    const recordedAt=new Date(),month=monthInChina(recordedAt);
    const snapshot={month,...valuation,principal:validatePrincipal(body.principal),capturedAt:recordedAt.toISOString(),holdingsVersion:current.version};

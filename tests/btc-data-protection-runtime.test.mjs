@@ -109,6 +109,14 @@ const submit=mode=>portfolio().querySelector('[data-form="'+mode+'"]').dispatchE
 submit('update');await settle();
 assert(portfolio().textContent.includes('隔离模拟钱包'));
 assert(portfolio().textContent.includes('1,728.3'));
+action('update');await settle();
+const manual=portfolio().querySelector('[data-quote-key="BTC"]');
+assert(manual);
+manual.value='130';
+manual.dispatchEvent(new win.Event('input',{bubbles:true}));
+submit('update');await settle();
+assert(portfolio().textContent.includes('1,820'));
+
 action('snapshot');submit('snapshot');await settle();
 assert(portfolio().textContent.includes('月度快照已保存'));
 assert(portfolio().textContent.includes('未记录本金变动'));

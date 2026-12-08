@@ -68,3 +68,14 @@ export const monthChange = (total, past) => amount(total) && amount(past) ?
  { change: total-past, share: past>0?(total-past)/past:null } : {change:null,share:null};
 export const netReturn = (current, previous) => amount(current?.principal) && amount(current?.total) && amount(previous?.total) ?
  current.total-previous.total-current.principal : null;
+
+export function withManualMarket(market, manual) {
+ const newest = (automatic, entered) => {
+  const merged={...automatic};
+  for(const [key,value] of Object.entries(entered||{})){
+   if(!merged[key]||Date.parse(value.at)>Date.parse(merged[key].at))merged[key]=value;
+  }
+  return merged;
+ };
+ return {...market,quotes:newest(market?.quotes,manual?.quotes),rates:newest(market?.rates,manual?.rates)};
+}

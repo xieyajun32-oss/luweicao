@@ -1,4 +1,4 @@
-import { categories,platforms,monthInChina,previousMonth,netReturn,monthChange,valueHoldings,normalizeHoldings,quoteKey } from './portfolio-model.js';
+import { categories,platforms,monthInChina,previousMonth,netReturn,monthChange,valueHoldings,normalizeHoldings,quoteKey,quoteCurrency,withManualMarket } from './portfolio-model.js';
 
 const api='/api/investments/portfolio';
 const colors=['#b86d30','#526b9d','#477762','#9d6d7f','#86934e'];
@@ -72,8 +72,8 @@ function rowsTable(rows, showPlatform=true){
   '<th>数量</th><th>价格与报价时间</th><th>汇率</th><th>市值（¥）</th><th>占比</th></tr></thead><tbody>'+
   rows.map(row=>'<tr><td>'+esc(row.name?row.name+' '+row.symbol:row.cashKind||row.asset)+'</td>'+
    (showPlatform?'<td>'+esc(row.platform)+'</td>':'')+'<td>'+number(row.quantity)+'</td><td>'+number(row.quote?.price)+' '+esc(row.unit)+
-   (row.quote?.at?'<small>'+esc(date(row.quote.at))+'</small>':'')+'</td><td>'+number(row.fx?.rate)+
-   (row.fx?.at?'<small>'+esc(date(row.fx.at))+'</small>':'')+'</td><td>'+money(row.value)+'</td><td>'+percent(row.share)+'</td></tr>').join('')+
+   (row.quote?.at?'<small>'+esc([row.quote.source,date(row.quote.at)].filter(Boolean).join(' · '))+'</small>':'')+'</td><td>'+number(row.fx?.rate)+
+   (row.fx?.at?'<small>'+esc([row.fx.source,date(row.fx.at)].filter(Boolean).join(' · '))+'</small>':'')+'</td><td>'+money(row.value)+'</td><td>'+percent(row.share)+'</td></tr>').join('')+
   '</tbody></table></div>';
 }
 function assets(valuation){
@@ -150,6 +150,28 @@ function field(row,key,label,{options,list,type='text',required=false}={}){
   (type==='number'?'min="0" step="any" inputmode="decimal" ':'maxlength="80" ')+
   'value="'+esc(row[key])+'">')+'</label>';
 }
+function draftManual(manual){
+ const values=(records,field)=>Object.fromEntries(Object.entries(records||{}).map(([key,row])=>[key,String(row[field])]));
+ return {quotes:values(manual?.quotes,'price'),rates:values(manual?.rates,'rate')};
+}
+function manualEditor(){
+ const entries=new Map(),units=new Set();
+ for(const row of edit.rows){
+  const unit=quoteCurrency(row);
+  if(unit!=='CNY')units.add(unit);
+  if(row.asset==='港币')continue;
+  const code=row.symbol?.normalize('NFKC').trim().toUpperCase().replace(/\.HK$/,'')??'';
+  if(row.asset==='股票'&&(!code||row.market==='HK'&&!/^\d{1,5}$/.test(code)||row.market==='US'&&!/^[A-Z][A-Z0-9.-]{0,11}$/.test(code)))continue;
+  const key=quoteKey({...row,symbol:row.market==='HK'?code.padStart(4,'0'):code});
+  entries.set(key,{label:row.asset==='股票'?(row.market==='HK'?key.split(':')[1]+'.HK':key.split(':')[1]):row.asset,unit});
+ }
+ const market=withManualMarket(data.market,data.manual);
+ const input=(group,key,label,current)=>'<label><span>'+esc(label)+'</span><input type="number" step="any" min="0" inputmode="decimal" data-manual="'+group+'" data-quote-key="'+esc(key)+'" value="'+esc(edit.manual[group][key])+'" placeholder="'+
+  esc(current==null?'暂无有效报价':String(current))+'"></label>';
+ const fields=[...entries].map(([key,item])=>input('quotes',key,item.label+' 单价（'+item.unit+'）',market.quotes[key]?.price));
+ for(const unit of units)fields.push(input('rates',unit,'1 '+unit+' 折人民币',market.rates[unit]?.rate));
+ return fields.length?'<p class="portfolio-muted">行情取不到时可填。清空已填值会恢复自动报价，之后更晚的有效自动报价会优先使用。</p><div class="portfolio-fields">'+fields.join('')+'</div>':'<p class="portfolio-muted">新增持仓并填写股票代码后，这里会出现对应单价和汇率。</p>';
+}
 function editor(){
  const names=[...new Set([...data.holdings,...edit.rows].map(row=>row.platform).filter(Boolean))];
  return '<section class="portfolio-paper portfolio-editor" aria-label="更新资产"><h3>更新资产</h3><p class="portfolio-muted">在上次保存的明细上修改。仅录入个人自有资产。</p>'+
@@ -162,7 +184,7 @@ function editor(){
     (row.asset==='港币'?field(row,'cashKind','港币用途',{options:['港股打新资金','其他港币现金']}):'')+
     field(row,'platformType','平台类型',{options:types})+field(row,'platform','平台名称',{list:true,required:true})+
     field(row,'quantity','数量',{type:'number',required:true})+'</div><button type="button" class="portfolio-text-button portfolio-remove" data-action="remove" data-id="'+esc(row.id)+'">移除此项</button></fieldset>';
-  }).join('')+'<div class="portfolio-form-actions"><button type="button" data-action="add">新增持仓</button><button type="submit" class="portfolio-primary" '+(busy?'disabled':'')+'>保存持仓</button><button type="button" data-action="cancel" '+(busy?'disabled':'')+'>取消</button></div></form></section>';
+  }).join('')+'<details class="portfolio-manual" '+(edit.manualOpen?'open':'')+'><summary>手动报价（选填）</summary><div id="portfolio-manual-fields">'+manualEditor()+'</div></details><div class="portfolio-form-actions"><button type="button" data-action="add">新增持仓</button><button type="submit" class="portfolio-primary" '+(busy?'disabled':'')+'>保存持仓</button><button type="button" data-action="cancel" '+(busy?'disabled':'')+'>取消</button></div></form></section>';
 }
 function snapshotEditor(valuation,snapshots){
  const month=monthInChina(),hasSnapshot=snapshots.some(row=>row.month===month);
@@ -186,12 +208,12 @@ function paint(){
   return;
  }
  const {holdings,market,snapshots,version}=data,month=monthInChina();
- const valuation=valueHoldings(holdings,market.quotes,market.rates);
+ const effective=withManualMarket(market,data.manual),valuation=valueHoldings(holdings,effective.quotes,effective.rates);
  const prior=snapshots.find(row=>row.month===previousMonth(month));
  const present=snapshots.find(row=>row.month===month);
  const change=monthChange(version?valuation.total:null,prior?.total);
  const profit=netReturn(present,prior);
- const issues=activeIssues(valuation.rows,market);
+ const issues=activeIssues(valuation.rows,market).filter(([key])=>key==='fx'?valuation.rows.some(row=>row.quantity>0&&(!row.fx||row.fx.source!=='手动录入')):effective.quotes[key]?.source!=='手动录入');
  const metric=(label,value,sub='')=>'<div><span>'+label+'</span><strong>'+value+'</strong>'+(sub?'<small>'+sub+'</small>':'')+'</div>';
  panel.innerHTML='<section class="portfolio-paper portfolio-overview"><header><h2>仓位管理中心</h2><div class="portfolio-actions">'+
   '<button class="portfolio-primary" data-action="update" '+(busy?'disabled':'')+'>更新资产</button><button data-action="snapshot" '+(busy?'disabled':'')+'>保存月度快照</button></div></header>'+
@@ -208,9 +230,10 @@ function paint(){
 }
 async function saveHoldings(){
  const draft=normalizeHoldings(edit.rows.map(row=>({...row,quantity:row.quantity===''?NaN:Number(row.quantity)})));
- const result=await request('PUT',{holdings:draft,expectedVersion:edit.version});
+ const read=group=>Object.fromEntries(Object.entries(edit.manual[group]).map(([key,value])=>[key,value===''?null:Number(value)]));
+ const result=await request('PUT',{holdings:draft,manual:{quotes:read('quotes'),rates:read('rates')},expectedVersion:edit.version});
  if(!result.verified)throw Error('持仓保存回执未核实');
- data.holdings=result.holdings;data.version=result.version;edit=null;dialog='';
+ data.holdings=result.holdings;data.manual=result.manual;data.version=result.version;edit=null;dialog='';
  notice='持仓已保存。';
  try{const {market}=await request('POST',{action:'quotes'});data.market=market;}
  catch{notice+='行情未更新，继续使用最近有效报价。';}
@@ -281,7 +304,11 @@ function onClick(event){
  if(!button||busy)return;
  const {action,id,month,mode}=button.dataset;
  if(action==='retry'){load();return;}
- if(action==='update'){edit??={version:data.version,rows:data.holdings.map(row=>({...row,quantity:String(row.quantity)}))};dialog='update';notice='';}
+ if(action==='update'){
+  edit??={version:data.version,rows:data.holdings.map(row=>({...row,quantity:String(row.quantity)})),manual:draftManual(data.manual),
+   manualOpen:data.holdings.some(row=>row.asset==='股票'&&!data.market.quotes[quoteKey(row)])};
+  dialog='update';notice='';
+ }
  if(action==='snapshot'){dialog='snapshot';snapshotMode='capture';notice='';}
  if(action==='add')edit.rows.push({id:crypto.randomUUID(),asset:'BTC',quantity:'',platform:'',platformType:'交易所',market:'HK',symbol:'',name:'',cashKind:'港股打新资金'});
  if(action==='remove')edit.rows=edit.rows.filter(row=>row.id!==id);
@@ -294,7 +321,9 @@ function onClick(event){
 function onInput(event){
  const field=event.target;
  if(field.hasAttribute('data-principal')){principal=field.value;return;}
- if(!edit||!field.dataset.field)return;
+ if(!edit)return;
+ if(field.dataset.manual){edit.manual[field.dataset.manual][field.dataset.quoteKey]=field.value;return;}
+ if(!field.dataset.field)return;
  const row=edit.rows.find(item=>item.id===field.dataset.id);
  if(!row)return;
  const key=field.dataset.field;
@@ -302,6 +331,8 @@ function onInput(event){
  if(key==='asset'){
   row.platformType=row.asset==='股票'?'券商':row.asset==='港币'?'银行':'交易所';
   row.market||='HK';row.cashKind||='港股打新资金';paint();
+ }else if(key==='symbol'||key==='market'){
+  const block=panel.querySelector('#portfolio-manual-fields');if(block)block.innerHTML=manualEditor();
  }
 }
 async function onFile(event){
@@ -322,12 +353,13 @@ window.portfolioMount=function(anchor){
  anchor.insertAdjacentElement('beforebegin',panel);
  panel.addEventListener('click',onClick);panel.addEventListener('input',onInput);
  panel.addEventListener('change',onFile);panel.addEventListener('submit',onForm);
+ panel.addEventListener('toggle',event=>{if(edit&&event.target.matches?.('.portfolio-manual'))edit.manualOpen=event.target.open;},true);
  paint();
  if(!data&&!loading&&!loadError)load();
 };
 window.addEventListener('resize',()=>{if(panel?.isConnected&&data)drawTrend(panel.querySelector('canvas'),data.snapshots);});
 window.addEventListener('beforeunload',event=>{
- if(edit&&JSON.stringify(edit.rows)!==JSON.stringify(data?.holdings.map(row=>({...row,quantity:String(row.quantity)})))){
+ if(edit&&(JSON.stringify(edit.rows)!==JSON.stringify(data?.holdings.map(row=>({...row,quantity:String(row.quantity)})))||JSON.stringify(edit.manual)!==JSON.stringify(draftManual(data?.manual)))){
   event.preventDefault();event.returnValue='';
  }
 });

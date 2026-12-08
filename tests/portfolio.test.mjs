@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { onRequest } from '../functions/api/investments/portfolio.js';
 import { cookieName, issueSession } from '../lib/owner-auth.js';
-import { monthInChina, netReturn, normalizeHoldings, previousMonth, valueHoldings } from '../static/system/portfolio-model.js';
+import { monthInChina, netReturn, normalizeHoldings, previousMonth, valueHoldings, withManualMarket } from '../static/system/portfolio-model.js';
 
 const sql=new DatabaseSync(':memory:');
 function prepare(query){
@@ -36,6 +36,10 @@ globalThis.fetch=async input=>{
   const hk=url.searchParams.has('mic_code');
   assert.equal(url.searchParams.get('symbol'),hk?'0700':'NVDA');
   return Response.json({meta:{currency:hk?'HKD':'USD'},values:[{datetime:'2020-05-01',close:hk?'60':'12'}]});
+ }
+ if(url.hostname==='api.kraken.com'){
+  const pair=url.searchParams.get('pair');
+  return Response.json({error:[],result:{[pair]:[[{'XBTUSD':'20','ETHUSD':'5','USDTUSD':'0.98'}[pair],1,Date.parse('2020-05-01T12:00:00Z')/1000]],last:'fixture'}});
  }
  const pair=url.pathname.split('/')[2];
  return Response.json({price:{'BTC-USD':'20','ETH-USD':'5','USDT-USD':'0.98'}[pair],time:'2020-05-01T12:00:00Z'});
@@ -75,7 +79,7 @@ sql.prepare('UPDATE reed_portfolio_state SET payload=? WHERE id=?').run(JSON.str
 fail=true;
 result=await call('POST',{action:'quotes'});
 assert.equal(result.market.quotes.BTC.price,20);
-assert.equal(result.market.quotes.BTC.at,'2020-05-01T12:00:00Z');
+assert.equal(result.market.quotes.BTC.at,'2020-05-01T12:00:00.000Z');
 assert(result.market.issues.BTC);
 const last=previousMonth(monthInChina()),older=previousMonth(last);
 let history=await call('POST',{action:'import',rows:[{month:last,total:2000},{month:older,total:700,holdings:[{...cash,rate:7/7.8}]}]});
@@ -94,6 +98,21 @@ assert.equal((await call('POST',{action:'snapshot',expectedVersion:saved.version
 const revised=await call('PUT',{holdings:[],expectedVersion:saved.version});
 assert.equal(revised.verified,true);
 assert.deepEqual((await call()).snapshots.at(-1),snapshot.snapshot);
+const bare=await call('PUT',{holdings:[hk,us],manual:{quotes:{'HK:0700':88,'US:NVDA':13},rates:{USD:7,HKD:.9}},expectedVersion:revised.version});
+assert.equal(bare.verified,true);
+assert.equal(bare.manual.quotes['HK:0700'].source,'手动录入');
+let manualPage=await call();
+let manualMarket=withManualMarket(manualPage.market,manualPage.manual);
+assert.equal(valueHoldings(manualPage.holdings,manualMarket.quotes,manualMarket.rates).total,974);
+const newer=withManualMarket({quotes:{'HK:0700':{price:90,at:'2099-01-01'}}},manualPage.manual);
+assert.equal(newer.quotes['HK:0700'].price,90);
+assert.equal((await call('PUT',{holdings:[hk,us],manual:{quotes:{'HK:0700':0}},expectedVersion:bare.version})).status,400);
+const cleared=await call('PUT',{holdings:[hk,us],manual:{quotes:{'HK:0700':null}},expectedVersion:bare.version});
+assert.equal(cleared.verified,true);
+assert(!cleared.manual.quotes['HK:0700']);
+assert.equal(cleared.manual.quotes['US:NVDA'].price,13);
+assert.deepEqual((await call()).snapshots.at(-1),snapshot.snapshot);
+
 const tables=sql.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all().map(row=>row.name);
 assert.deepEqual(tables,['reed_portfolio_months','reed_portfolio_state']);
 console.log('仓位接口：身份和来源校验、持仓版本保护、价格失败保留、同平台合并、历史导入与快照不可覆盖：通过');
