@@ -1,3 +1,4 @@
+/opt/homebrew/Library/Homebrew/cmd/shellenv.sh: line 18: /bin/ps: Operation not permitted
 import {reply} from '../../../lib/owner-auth.js';
 import {readyDB} from '../../../lib/private-db.js';
 
@@ -15,13 +16,24 @@ async function protectedDB(env){
 async function snapshotCurrent(db){await db.prepare("INSERT INTO reed_btc_history(version,payload,recorded_at,reason) SELECT updated,value,?, 'verified-current' FROM reed_connections WHERE id=? AND NOT EXISTS(SELECT 1 FROM reed_btc_history h WHERE h.version=reed_connections.updated AND h.payload=reed_connections.value)").bind(new Date().toISOString(),recordKey).run()}
 const validDate=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value);
 const optionalNumber=value=>value===null||value===''||value===undefined||Number.isFinite(Number(value))&&Number(value)>=0&&Number(value)<=1000000000;
+function btcValidConfig(value){
+ if(!value||typeof value!=='object'||Object.keys(value).length!==9)return false;
+ const {dcaBudget,dipBudget,shareValue,longTermPrice,balancedPrice,dipOrderAmount,dipPrices,endDate,schema}=value;
+ const positive=n=>typeof n==='number'&&Number.isFinite(n)&&n>0&&n<=1000000000;
+ return schema===3&&[dcaBudget,dipBudget,shareValue,longTermPrice,balancedPrice,dipOrderAmount].every(positive)&&
+  balancedPrice<longTermPrice&&dipOrderAmount*4<=dipBudget&&Array.isArray(dipPrices)&&dipPrices.length===4&&
+  dipPrices.every((price,index)=>positive(price)&&(index===0||price<dipPrices[index-1]))&&
+  typeof endDate==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(endDate);
+}
 function validPlan(plan){
+ if(plan?.strategyV3!==undefined&&!btcValidConfig(plan.strategyV3))return false;
  if(!plan||typeof plan!=='object'||!Array.isArray(plan.entries)||(plan.specialEntries!==undefined&&!Array.isArray(plan.specialEntries))||plan.entries.length+(plan.specialEntries?.length||0)>2000)return false;
  const ids=new Set();
  return [...plan.entries,...(plan.specialEntries||[])].every(row=>{
   if(!row||typeof row!=='object'||typeof row.id!=='string'||!/^[a-zA-Z0-9_-]{1,100}$/.test(row.id)||ids.has(row.id)||!validDate(row.date)||typeof row.executed!=='boolean')return false;
+  if(row.strategyVersion===3&&(!['pending','executed','skipped'].includes(row.executionStatus)||row.executed!==(row.executionStatus==='executed')||!['定投资金','抄底资金','杠杆资金'].includes(row.fundingSource)))return false;
   ids.add(row.id);
-  return ['btcPrice','jinjinMultiple','ma200Shares','executionPrice','amount'].every(key=>optionalNumber(row[key]))&&typeof (row.note??'')==='string'&&(row.note??'').length<=500&&['condition','strategy'].every(key=>row[key]===undefined||typeof row[key]==='string'&&row[key].length<=500)&&(row.fundingSource===undefined||['定投资金','额外资金'].includes(row.fundingSource));
+  return ['btcPrice','jinjinMultiple','ma200Shares','executionPrice','amount'].every(key=>optionalNumber(row[key]))&&typeof (row.note??'')==='string'&&(row.note??'').length<=500&&['condition','strategy'].every(key=>row[key]===undefined||typeof row[key]==='string'&&row[key].length<=500)&&(row.fundingSource===undefined||['定投资金','额外资金','抄底资金','杠杆资金'].includes(row.fundingSource));
  });
 }
 
@@ -43,7 +55,7 @@ export async function onRequest({env,request}){
   const existing=await db.prepare('SELECT value,updated FROM reed_connections WHERE id=?').bind(recordKey).first();
   if(!existing&&await db.prepare('SELECT id FROM reed_btc_history LIMIT 1').first())return reply({error:'已有历史版本但当前记录缺失，已阻止重新初始化，请先核对历史。',conflict:true},409);
   if((existing?.updated||null)!==(expectedVersion||null))return reply({error:'另一设备已更新 BTC 记录；已保留云端数据，请重新读取后再保存。',conflict:true},409);
-  if(existing){const old=JSON.parse(existing.value);for(const table of ['entries','specialEntries']){const ids=new Set((plan[table]||[]).map(r=>r.id));if((old[table]||[]).some(r=>!ids.has(r.id)))return reply({error:'本次内容缺少云端已有记录，已阻止整表覆盖；请先核对版本和备份。',conflict:true},409)}for(const key of Object.keys(old))if(!(key in plan))return reply({error:'本次内容缺少已保存的字段，已阻止覆盖。',conflict:true},409);for(const table of ['entries','specialEntries']){const oldRows=new Map((old[table]||[]).map(r=>[r.id,r]));for(const row of plan[table]||[])for(const key of Object.keys(oldRows.get(row.id)||{}))if(!(key in row))return reply({error:'本次记录缺少原有字段，已阻止覆盖。',conflict:true},409)}}
+  if(existing){const old=JSON.parse(existing.value);if(!validPlan(old))return reply({error:'当前BTC记录格式异常，已停止写入',conflict:true},409);for(const table of ['entries','specialEntries']){const ids=new Set((plan[table]||[]).map(r=>r.id));if((old[table]||[]).some(r=>!ids.has(r.id)))return reply({error:'本次内容缺少云端已有记录，已阻止整表覆盖；请先核对版本和备份。',conflict:true},409)}for(const key of Object.keys(old))if(!(key in plan))return reply({error:'本次内容缺少已保存的字段，已阻止覆盖。',conflict:true},409);for(const table of ['entries','specialEntries']){const oldRows=new Map((old[table]||[]).map(r=>[r.id,r]));for(const row of plan[table]||[])for(const key of Object.keys(oldRows.get(row.id)||{}))if(!(key in row))return reply({error:'本次记录缺少原有字段，已阻止覆盖。',conflict:true},409)}}
   const updated=new Date(Math.max(Date.now(),(Date.parse(existing?.updated)||0)+1)).toISOString(),payload=JSON.stringify(plan);
   const result=existing
    ? await db.prepare('UPDATE reed_connections SET value=?,updated=? WHERE id=? AND updated=?').bind(payload,updated,recordKey,existing.updated).run()

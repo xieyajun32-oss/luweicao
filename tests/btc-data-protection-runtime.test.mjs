@@ -1,3 +1,4 @@
+/opt/homebrew/Library/Homebrew/cmd/shellenv.sh: line 18: /bin/ps: Operation not permitted
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import vm from 'node:vm';
@@ -77,5 +78,37 @@ await win.eval('btcReloadCloud()');assert(!win.eval('btcLoaded'));assert(win.loc
 win.eval("btcRecoveryDraft={plan:JSON.parse(JSON.stringify(btcPlan)),baseVersion:'old-version'};btcRecoveryDraft.plan.entries[0].amount=9999;btcConflict=true;render()");const beforeUnlock=JSON.stringify(sql.prepare("SELECT * FROM reed_connections WHERE id='btc-investment-plan'").get());const resumeButton=[...doc.querySelectorAll('.btc-plan button')].find(el=>el.textContent==='以当前云端为准，恢复编辑');assert(resumeButton);await win.Function('return '+resumeButton.getAttribute('onclick')).call(resumeButton);assert(!win.eval('btcConflict'));assert(!doc.querySelector('[aria-label="成交额"]').disabled);assert.equal(doc.querySelector('[aria-label="成交额"]').value,'250');assert.equal(JSON.stringify(sql.prepare("SELECT * FROM reed_connections WHERE id='btc-investment-plan'").get()),beforeUnlock);assert(JSON.parse(win.localStorage.getItem('reed-btc-recovered-drafts-v1')).some(item=>item.plan?.entries?.[0]?.amount===9999));
 const storageWrite=win.Storage.prototype.setItem;win.Storage.prototype.setItem=function(){throw Error('Anonymous quota exceeded')};win.eval("btcSetField('runtime-daily','note','Anonymous quota test')");assert(doc.querySelector('#btc-save-status').textContent.includes('本机备份写入失败'));win.Storage.prototype.setItem=storageWrite;await win.eval('btcSave()');
 win.eval("btcSelectTab('special')");assert.equal(doc.querySelector('[aria-label="特殊情况"]').value,'Anonymous condition');assert.equal(doc.querySelector('[aria-label="资金口径"]').value,'定投资金');
+// Exercise the visible V3 table with the real API, and verify existing journals and photos render.
+win.eval("btcSelectTab('plan')");assert(doc.querySelector('.btc-plan').textContent.includes('第三版计划规则'));
+const rulesDetails=[...doc.querySelectorAll('.btc-plan details')].find(el=>el.querySelector('summary')?.textContent==='历史策略');assert(rulesDetails&&!rulesDetails.open);
+const privateConfig={schema:3,dcaBudget:90000,dipBudget:18000,shareValue:100,longTermPrice:48000,balancedPrice:36000,dipOrderAmount:4000,dipPrices:[35000,33000,31000,29000],endDate:'2027-05-01'};
+const beforeImport=JSON.parse(sql.prepare("SELECT value FROM reed_connections WHERE id='btc-investment-plan'").get().value);
+const importControl=doc.querySelector('input[accept=".json,application/json"]');assert(importControl);
+Object.defineProperty(importControl,'files',{value:[{size:1024,text:async()=>JSON.stringify(privateConfig)}]});
+await win.eval('btcImportConfig')(importControl);
+const afterImport=JSON.parse(sql.prepare("SELECT value FROM reed_connections WHERE id='btc-investment-plan'").get().value);
+assert.deepEqual(afterImport,{...beforeImport,strategyV3:privateConfig});
+win.eval("btcSelectTab('log')");assert.equal(doc.querySelectorAll('.btc-log-table tbody')[0].children.length,0);
+const legacyBefore=structuredClone(win.eval('btcPlan.entries[0]'));
+win.eval('btcAddEntry()');await win.eval('btcSave()');
+const newRow=doc.querySelector('.btc-log-table tbody tr');
+const setInput=(name,value)=>{const el=newRow.querySelector('[aria-label="'+name+'"]');el.value=value;win.Function(el.getAttribute('oninput')).call(el)};
+assert.equal(newRow.querySelector('[aria-label="金金倍数"]').value,'');
+setInput('BTC价格','46000');setInput('金金倍数','5');setInput('成交价','45500');setInput('成交额','250');
+assert.equal(newRow.querySelector('.btc-buy-total').textContent,'250');
+const status=newRow.querySelector('[aria-label="是否执行"]');
+const selectStatus=async value=>{status.value=value;win.Function(status.getAttribute('onchange')).call(status);await win.eval('btcSave()')};
+await selectStatus('skipped');assert.equal(newRow.querySelector('.btc-v3-status').textContent,'✖');
+await selectStatus('executed');assert.equal(newRow.querySelector('.btc-v3-status').textContent,'✔');
+saved=JSON.parse(sql.prepare("SELECT value FROM reed_connections WHERE id='btc-investment-plan'").get().value);
+assert.deepEqual(saved.entries[0],legacyBefore);assert.equal(saved.entries[1].executionStatus,'executed');
+assert(doc.querySelector('#btc-statistics').textContent.includes('500'));
+win.eval("go('人生时间轴');selectNotebookNote('intake:diary11')");await settle();
+assert(doc.querySelector('#notebookReader').textContent.includes('第二篇最近日记独有正文'));
+assert(doc.querySelector('#notebookReader .note-photos img[src]'));
+win.eval("selectNotebookNote('intake:diary10')");await settle();
+assert(doc.querySelector('#notebookReader').textContent.includes('第一篇最近日记独有正文'));
+assert(doc.querySelector('#notebookReader .note-photos img[src]'));
+win.eval("go('五个领域')");
 win.eval("selectDomain(0);healthSelect('总览')");await settle();assert(doc.querySelector('#healthReviewContent'));win.eval('selectDomain(2)');await settle();assert(doc.querySelector('.project-research'));assert.equal(jsErrors.length,0,jsErrors.join('\n'));assert(!requests.some(x=>/ocr|analy[sz]e/.test(x)));
 console.log('BTC整页+实际API+SQLite：原交易展示、即时草稿、云端保存回读、历史只读、离线不丢输入、重读不覆盖草稿、手动恢复、特殊记录与扩展字段保留、健康投研入口保留：通过');win.close();
