@@ -9,11 +9,11 @@
 .btc-overall-wrap{margin:0 0 16px}.btc-overall{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:0}.btc-overall strong{font-size:22px}.btc-extra-summary{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:10px;padding:12px;border:1px solid #dce1d6;border-radius:9px;font-size:12px;color:#718178}.btc-special-table select{min-width:100px;font:inherit;padding:5px 6px}.btc-plan>.btc-statistics{margin:14px 0 0}.btc-plan>.btc-footnote{margin-bottom:14px}@media(max-width:760px){.btc-overall{grid-template-columns:repeat(2,minmax(0,1fr))}.btc-overall>div:last-child{grid-column:1/-1}.btc-overall strong{font-size:20px}}
 
 /* Compact BTC summary and execution controls. */
-.btc-plan #btc-statistics,.btc-plan .btc-overall{gap:5px 12px;margin:6px 0}
-.btc-plan #btc-statistics{grid-template-columns:repeat(3,minmax(0,1fr))}
-.btc-plan #btc-statistics>div,.btc-plan .btc-overall>div{padding:5px 8px;border-radius:6px}
-.btc-plan #btc-statistics strong,.btc-plan .btc-overall strong{font-size:15px;line-height:1.2;margin-top:2px;font-variant-numeric:tabular-nums}
-.btc-plan .btc-overall>div:last-child{grid-column:auto}
+.btc-plan .btc-overall{grid-template-columns:repeat(6,minmax(0,1fr));gap:5px 12px;margin:6px 0}
+.btc-plan .btc-overall>div:nth-child(-n+3){grid-column:span 2}
+.btc-plan .btc-overall>div:nth-child(n+4){grid-column:span 3}
+.btc-plan .btc-overall>div{padding:5px 8px;border-radius:6px}
+.btc-plan .btc-overall strong{font-size:15px;line-height:1.2;margin-top:2px;font-variant-numeric:tabular-nums}
 .btc-plan .btc-overall-wrap{margin:0 0 8px}
 .btc-plan .btc-overall-wrap .btc-footnote{margin:3px 0 8px;line-height:1.35}
 .btc-plan .btc-backup{margin-top:14px;padding-top:8px;border-top:1px solid #dce1d6}
@@ -22,5 +22,5 @@
 .btc-plan .btc-v3-done[data-skipped] select{color:#a62929}
 .btc-plan .btc-v3-done[data-skipped] input{appearance:none;position:relative;border:1px solid #a62929;border-radius:3px}
 .btc-plan .btc-v3-done[data-skipped] input::after{content:'×';color:#a62929;position:absolute;inset:0;text-align:center;line-height:14px}
-@media(max-width:760px){.btc-plan #btc-statistics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.btc-plan .btc-overall{grid-template-columns:repeat(2,minmax(0,1fr))}.btc-plan .btc-overall>div:nth-child(n){grid-column:auto}.btc-plan .btc-overall>div:nth-child(3){grid-column:1/-1}}
 .btc-plan .btc-v3-done input:checked+select{color:#315d49}

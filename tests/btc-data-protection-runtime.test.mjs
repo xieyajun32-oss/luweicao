@@ -67,7 +67,13 @@ await btcAPI.onRequest({env:btcEnv,request:new Request('https://preview.test/api
 let offline=false;const fallbackFetch=win.fetch;
 win.fetch=async(url,init={})=>{const u=new URL(url,'https://preview.test');if(u.pathname!=='/api/investments/btc')return fallbackFetch(url,init);if(offline)throw Error('Anonymous offline');return btcAPI.onRequest({env:btcEnv,request:new Request(u.href,{method:init.method||'GET',body:init.body})})};
 win.eval("go('五个领域');selectDomain(1)");await settle();win.eval("btcSelectTab('log')");await settle();
-assert.equal(doc.querySelector('[aria-label="成交额"]').value,'100');assert(doc.querySelector('#btc-statistics').textContent.includes('400'));assert(doc.querySelector('#btc-protection-status'));assert(doc.querySelector('.btc-tabs'));assert.equal(doc.querySelector('.btc-plan').lastElementChild.className,'btc-backup');
+assert.equal(doc.querySelector('[aria-label="成交额"]').value,'100');assert(doc.querySelector('#btc-overall').textContent.includes('400'));assert(doc.querySelector('#btc-protection-status'));assert(doc.querySelector('.btc-tabs'));assert.equal(doc.querySelector('.btc-plan').lastElementChild.className,'btc-backup');
+assert.equal(doc.querySelectorAll('#btc-overall-summary > div').length,7);
+assert.deepEqual([...doc.querySelectorAll('#btc-statistics > div > span')].map(el=>el.textContent),
+ ['合计定投总天数','定投总份数','定投总额（美元）','定投均价（美元/BTC）']);
+assert(doc.querySelector('#btc-statistics').nextElementSibling.classList.contains('btc-log'));
+win.eval("btcSelectTab('plan')");assert(!doc.querySelector('#btc-statistics'));assert.equal(doc.querySelectorAll('#btc-overall-summary > div').length,7);
+win.eval("btcSelectTab('log')");
 assert(!doc.querySelector('#app .domain-intro'));assert(![...doc.querySelectorAll('#app h2')].some(h=>h.textContent==='资料入口 · 已归档资料'));
 const amount=doc.querySelector('[aria-label="成交额"]');amount.value='250';win.Function(amount.getAttribute('oninput')).call(amount);assert.equal(JSON.parse(win.localStorage.getItem('reed-btc-draft-v1')).plan.entries[0].amount,250);await win.eval('btcSave()');
 let saved=JSON.parse(sql.prepare("SELECT value FROM reed_connections WHERE id='btc-investment-plan'").get().value);assert.equal(saved.entries[0].amount,250);assert.equal(saved.specialEntries[0].amount,300);assert.deepEqual(saved.custom,{preserve:'original'});assert(!win.localStorage.getItem('reed-btc-draft-v1'));assert(doc.querySelector('#btc-save-status').textContent.includes('服务器历史版本已保留'));
