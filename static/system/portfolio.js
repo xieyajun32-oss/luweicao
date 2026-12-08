@@ -70,7 +70,7 @@ function rowsTable(rows, showPlatform=true){
  if(!rows?.length)return '<p class="portfolio-muted">暂无持仓明细</p>';
  return '<div class="portfolio-scroll"><table class="portfolio-table"><thead><tr><th>资产</th>'+ (showPlatform?'<th>平台</th>':'')+
   '<th>数量</th><th>价格与报价时间</th><th>汇率</th><th>市值（¥）</th><th>占比</th></tr></thead><tbody>'+
-  rows.map(row=>'<tr><td>'+esc(row.name?row.name+' '+row.symbol:row.cashKind||row.asset)+(row.owner===ownership[1]?'<small>'+ownership[1]+'</small>':'')+'</td>'+
+  rows.map(row=>'<tr><td>'+esc(row.name?row.name+' '+row.symbol:row.cashKind||row.asset)+(row.owner===ownership[1]?'<small>'+ownership[1]+(row.includedInBalance?' · 已含在平台余额':'')+'</small>':'')+'</td>'+
    (showPlatform?'<td>'+esc(row.platform)+'</td>':'')+'<td>'+number(row.quantity)+'</td><td>'+number(row.quote?.price)+' '+esc(row.unit)+
    (row.quote?.at?'<small>'+esc([row.quote.source,date(row.quote.at)].filter(Boolean).join(' · '))+'</small>':'')+'</td><td>'+number(row.fx?.rate)+
    (row.fx?.at?'<small>'+esc([row.fx.source,date(row.fx.at)].filter(Boolean).join(' · '))+'</small>':'')+'</td><td>'+money(row.value)+'</td><td>'+percent(row.share)+'</td></tr>').join('')+
@@ -80,7 +80,7 @@ function ownerSummary(valuation){
  const rows=valuation.rows.filter(row=>row.owner===ownership[1]&&canAssignOwner(row.asset));
  const total=rows.some(row=>row.value===null)?null:rows.reduce((sum,row)=>sum+row.value,0);
  const quantity=asset=>rows.filter(row=>row.asset===asset).reduce((sum,row)=>sum+row.quantity,0);
- return '<div class="portfolio-owner-summary"><strong>'+ownership[1]+'资产</strong><span>U <b>'+number(quantity('U'))+
+ return '<div class="portfolio-owner-summary"><strong>'+ownership[1]+'资产</strong><span>已含在总资产</span><span>U <b>'+number(quantity('U'))+
   '</b></span><span>港币 <b>'+number(quantity('港币'))+'</b></span><span>人民币市值 <b>'+money(total)+'</b></span></div>';
 }
 function assets(valuation){
@@ -89,7 +89,7 @@ function assets(valuation){
    const v=valuation.groups[asset];
    return '<details data-asset="'+i+'" '+(expanded.has(asset)?'open':'')+'><summary><span class="portfolio-asset-name"><i style="background:'+colors[i]+'"></i>'+asset+'</span><strong>'+
     money(v.value)+(v.missing?' <small>部分缺价</small>':'')+'</strong><span>'+percent(v.share)+'</span></summary>'+
-    (expanded.has(asset)?rowsTable(valuation.rows.filter(row=>row.asset===asset)):'')+'</details>';
+    (expanded.has(asset)?rowsTable(valuation.rows.filter(row=>row.asset===asset&&!row.includedInBalance)):'')+'</details>';
   }).join('')+'</div></div>'+ownerSummary(valuation)+'</section>';
 }
 function distribution(valuation){
@@ -182,7 +182,7 @@ function manualEditor(){
 }
 function editor(){
  const names=[...new Set([...data.holdings,...edit.rows].map(row=>row.platform).filter(Boolean))];
- return '<section class="portfolio-paper portfolio-editor" aria-label="更新资产"><h3>更新资产</h3><p class="portfolio-muted">在上次保存的明细上修改。仅录入个人自有资产。</p>'+
+ return '<section class="portfolio-paper portfolio-editor" aria-label="更新资产"><h3>更新资产</h3><p class="portfolio-muted">在上次保存的明细上修改。平台余额填写完整金额，已包含的老谢 U 或港币另记归属。</p>'+
   '<datalist id="portfolio-platforms">'+names.map(name=>'<option value="'+esc(name)+'"></option>').join('')+'</datalist><form data-form="update">'+
   edit.rows.map((row,index)=>{
    const types=row.asset==='股票'?['券商']:row.asset==='港币'?platforms:['交易所','钱包'];

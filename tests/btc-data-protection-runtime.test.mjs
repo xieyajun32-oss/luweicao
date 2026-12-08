@@ -129,7 +129,7 @@ uQuote.value='1';uQuote.dispatchEvent(new win.Event('input',{bubbles:true}));
 submit('update');await settle();
 const ownerSummary=portfolio().querySelector('.portfolio-owner-summary');
 assert(ownerSummary.textContent.includes('老谢资产'));assert(ownerSummary.textContent.includes('U 100'));assert(ownerSummary.textContent.includes('¥700.00'));
-assert(portfolio().querySelector('.portfolio-metrics').textContent.includes('¥2,520.00'),'the subset is already included in the overall total');
+assert(portfolio().querySelector('.portfolio-metrics').textContent.includes('¥1,820.00'),'the owner subtotal must not be added to existing gross balances');
 
 
 action('snapshot');submit('snapshot');await settle();
@@ -137,6 +137,10 @@ assert(portfolio().textContent.includes('月度快照已保存'));
 assert(portfolio().textContent.includes('未记录本金变动'));
 assert(!portfolio().textContent.includes('仓位数据暂时无法读写'));
 assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM reed_portfolio_months').get().n,1);
+const storedPortfolioSnapshot=JSON.parse(sql.prepare('SELECT payload FROM reed_portfolio_months').get().payload);
+assert.equal(storedPortfolioSnapshot.total,1820);
+assert.equal(storedPortfolioSnapshot.rows.find(row=>row.owner==='老谢').value,700);
+
 const csv=portfolioModule.namespace.parseImport('月份,总资产,净新增本金,BTC\n2020-01,"1,234",0,400','history.csv');
 assert.equal(csv[0].total,1234);assert.equal(csv[0].principal,0);assert.equal(csv[0].groups.BTC,400);
 globalThis.fetch=realFetch;

@@ -62,12 +62,20 @@ assert.equal(saved.holdings[1].symbol,'0700');
 assert.equal(saved.holdings[2].symbol,'NVDA');
 assert.equal(saved.holdings[0].owner,'本人','legacy rows keep their existing scope');
 assert.throws(()=>normalizeHoldings([{...btc,owner:'老谢'}]),/格式不正确/);
-const split=normalizeHoldings([{...cash,quantity:500},{...cash,id:'cash-other',quantity:280,owner:'老谢'},
- {...stable,quantity:30,owner:'老谢'},{...stable,id:'stable-own',quantity:70}]);
+const split=normalizeHoldings([cash,{...cash,id:'cash-other',quantity:280,owner:'老谢'},
+ {...stable,id:'stable-other',quantity:30,owner:'老谢'},stable]);
 const splitValue=valueHoldings(split,{U:{price:1}},{USD:{rate:7},HKD:{rate:1}});
 assert.equal(splitValue.total,1480);
 assert.equal(splitValue.rows.filter(row=>row.owner==='老谢').reduce((sum,row)=>sum+row.value,0),490);
-assert.equal(splitValue.distribution.length,2,'same platform merges across ownership');
+assert.equal(splitValue.groups['港币'].value,780);
+assert.equal(splitValue.groups.U.value,700);
+assert.equal(splitValue.distribution.length,2);
+assert.equal(splitValue.distribution.find(row=>row.name===cash.platform).value,780);
+assert(splitValue.rows.filter(row=>row.owner==='老谢').every(row=>row.includedInBalance&&row.share===null));
+const unpricedSubset=valueHoldings([cash,{...stable,owner:'老谢'}],{},{HKD:{rate:1}});
+assert.equal(unpricedSubset.total,780,'unpriced memo must not hide a fully priced balance');
+assert.equal(unpricedSubset.rows[1].value,null);
+
 assert.equal((await call('PUT',{holdings:[{...btc,owner:'老谢'}],expectedVersion:saved.version})).status,400);
 
 assert.equal((await call('PUT',{holdings:[],expectedVersion:null})).status,409);

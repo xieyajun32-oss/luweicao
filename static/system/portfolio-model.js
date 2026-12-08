@@ -55,6 +55,9 @@ export function valueHoldings(holdings, quotes = {}, rates = {}) {
   const quote = row.asset === '港币' ? {price:1,at:null} : quotes[quoteKey(row)];
   const fx = unit === 'CNY' ? {rate:1,at:null} : rates[unit];
   const value = row.quantity === 0 ? 0 : positive(quote?.price) && positive(fx?.rate) ? row.quantity*quote.price*fx.rate : null;
+  if(row.owner===ownership[1]&&canAssignOwner(row.asset)){
+   return {...row,unit,quote:quote??null,fx:fx??null,value,includedInBalance:true};
+  }
   const group = groups[row.asset], key = row.platform.toLowerCase();
   if (!byPlatform.has(key)) byPlatform.set(key,{name:row.platform,value:0,missing:0});
   const place = byPlatform.get(key);
@@ -66,7 +69,7 @@ export function valueHoldings(holdings, quotes = {}, rates = {}) {
  const ratio = value => total > 0 && value !== null ? value/total : null;
  for (const item of Object.values(groups)) item.share=ratio(item.value);
  const distribution = [...byPlatform.values()].map(item=>({...item,share:ratio(item.value)})).sort((a,b)=>b.value-a.value);
- return {total,subtotal,missing,groups,distribution,rows:rows.map(row=>({...row,share:ratio(row.value)}))};
+ return {total,subtotal,missing,groups,distribution,rows:rows.map(row=>({...row,share:row.includedInBalance?null:ratio(row.value)}))};
 }
 export const monthChange = (total, past) => amount(total) && amount(past) ?
  { change: total-past, share: past>0?(total-past)/past:null } : {change:null,share:null};
