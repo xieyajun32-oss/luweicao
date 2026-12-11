@@ -72,16 +72,16 @@ function position(plan){
   units-=quantity;
   if(Math.abs(units)<=epsilon){units=0;if(!unknownCost)cost=0;}
  }
- const net=spentUnknown.size?null:buyTotal-sellTotal;
+ const net=buyTotal-sellTotal;
  const quantity=unknownUnits||oversells.length?null:units;
  const config=plan?.strategyV3;
- const pool=(key,budget)=>positive(budget)&&!spentUnknown.has(key)?budget-spent[key]+inflows[key]:null;
+ const pool=(key,budget)=>positive(budget)?budget-spent[key]+inflows[key]:null;
  const dcaLeft=pool('定投资金',config?.dcaBudget),dipLeft=pool('抄底资金',config?.dipBudget);
  const budget=config?.dcaBudget+config?.dipBudget;
  return {
-  net,quantity,netAverage:quantity>0&&net!==null?net/quantity:null,
-  netRatio:positive(budget)&&net!==null?net/budget:null,
-  buyTotal:spentUnknown.size?null:buyTotal,sellTotal,soldUnits,
+  net,quantity,netAverage:quantity>0&&!spentUnknown.size?net/quantity:null,
+  netRatio:positive(budget)?net/budget:null,
+  buyTotal,sellTotal,soldUnits,
   sellDays:new Set(sales.map(({row})=>row.date)).size,sellAverage:soldUnits>0?sellTotal/soldUnits:null,
   cost:unknownCost||unknownUnits?null:cost,costAverage:quantity>0&&!unknownCost?cost/quantity:null,
   realized:unknownRealized?null:realized,dcaLeft,dipLeft,

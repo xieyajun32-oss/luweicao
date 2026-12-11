@@ -292,7 +292,7 @@ function btcSpotOverallPanel(){
   ['累计转出计划（美元）',t.transferred]
  ])+(btcLoaded?'<details class="btc-ledger-details"><summary>查看持仓成本明细</summary><p>现货累计买入金额 '+btcFormat(t.buyTotal)+' 美元 · 持仓成本均价 '+btcFormat(t.costAverage)+' 美元/BTC</p>'+
  (leverage.count?'<p>杠杆累计买入金额 '+btcFormat(leverage.amount)+' 美元 · 买入均价 '+btcFormat(leverage.average)+' 美元/BTC</p>':'')+'</details>'+
- (t.unknownUnits||t.unknownCost||t.missingBuyAmounts?'<p class="btc-footnote">部分现货买入记录缺少成交额或可核实的数量，受影响的统计暂以「—」显示。</p>':''):'')+'</div>';
+ (t.unknownUnits||t.unknownCost||t.missingBuyAmounts?'<p class="btc-footnote">部分现货买入记录缺项。金额与资金池按已记录的金额汇总，缺少必要数据的数量、成本或均价暂以「—」显示。</p>':''):'')+'</div>';
 }
 function btcSpecialTradeStatistics(){
  const plan=btcConfirmedPlan(),sold=window.btcLedger.position(plan);

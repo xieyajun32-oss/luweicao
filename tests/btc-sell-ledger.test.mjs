@@ -34,6 +34,8 @@ assert(validSale({...trade,date:'2026-02-28'}));
 assert(!validSale({...trade,date:'2026-02-30'}));
 const historical=position({entries:[buy('unknown',sameDay,100,null)]});
 assert.deepEqual([historical.net,historical.quantity,historical.cost],[100,null,null]);
+const partial=position({strategyV3:config,entries:[buy('missing-amount',sameDay,null,100),buy('known-amount',sameDay,100,100)]});
+assert.deepEqual([partial.net,partial.dcaLeft,partial.netAverage,partial.quantity,partial.missingBuyAmounts],[100,900,null,null,true]);
 const actual=position({entries:[buy('verified',sameDay,100,100,{receivedBtcQuantity:.9,buyFeeUSD:2}),buy('old',sameDay,100,100,{actualBtcQuantity:.1})]});
 assert.deepEqual([actual.net,actual.quantity,actual.cost],[202,1.9,202]);
 console.log('BTC现货卖出：日期排序、拆分、负净投入、加权均价、亏损/盈利、清仓和历史缺项通过。');
