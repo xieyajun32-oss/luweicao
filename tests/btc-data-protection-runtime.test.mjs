@@ -59,6 +59,8 @@ const portfolioModel=new vm.SourceTextModule(await fs.readFile(path.join(root,'s
 const portfolioModule=new vm.SourceTextModule(await fs.readFile(path.join(root,'static/system/portfolio.js'),'utf8'),{context:ctx,identifier:'portfolio.js'});
 await portfolioModule.link(spec=>{assert.equal(spec,'./portfolio-model.js');return portfolioModel;});
 await portfolioModule.evaluate();
+const btcLedgerModule=new vm.SourceTextModule(await fs.readFile(path.join(root,'static/system/btc-ledger.js'),'utf8'),{context:ctx,identifier:'btc-ledger.js'});
+await btcLedgerModule.link(()=>{throw Error('unexpected BTC ledger import')});await btcLedgerModule.evaluate();
 const settle=()=>new Promise(r=>setTimeout(r,20));await settle();
 
 const {DatabaseSync}=await import('node:sqlite');
@@ -147,11 +149,11 @@ globalThis.fetch=realFetch;
 win.eval("altSelect('alt')");await settle();assert(doc.querySelector('.altcoin-plan')||[...doc.querySelectorAll('#app h2')].some(el=>el.textContent.includes('山寨')));
 win.eval("altSelect('btc');btcSelectTab('log')");await settle();assert(!doc.querySelector('.btc-plan').hidden);
 assert.equal(doc.querySelector('[aria-label="成交额"]').value,'100');assert(doc.querySelector('#btc-overall').textContent.includes('400'));assert(doc.querySelector('#btc-protection-status'));assert(doc.querySelector('.btc-tabs'));assert.equal(doc.querySelector('.btc-plan').lastElementChild.className,'btc-backup');
-assert.equal(doc.querySelectorAll('#btc-overall-summary > div').length,7);
+assert.equal(doc.querySelectorAll('#btc-overall-summary > div').length,10);
 assert.deepEqual([...doc.querySelectorAll('#btc-statistics > div > span')].map(el=>el.textContent),
  ['合计定投总天数','定投总份数','定投总额（美元）','定投均价（美元/BTC）']);
 assert(doc.querySelector('#btc-statistics').nextElementSibling.classList.contains('btc-log'));
-win.eval("btcSelectTab('plan')");assert(!doc.querySelector('#btc-statistics'));assert.equal(doc.querySelectorAll('#btc-overall-summary > div').length,7);
+win.eval("btcSelectTab('plan')");assert(!doc.querySelector('#btc-statistics'));assert.equal(doc.querySelectorAll('#btc-overall-summary > div').length,10);
 win.eval("btcSelectTab('log')");
 assert(!doc.querySelector('#app .domain-intro'));assert(![...doc.querySelectorAll('#app h2')].some(h=>h.textContent==='资料入口 · 已归档资料'));
 const amount=doc.querySelector('[aria-label="成交额"]');amount.value='250';win.Function(amount.getAttribute('oninput')).call(amount);assert.equal(JSON.parse(win.localStorage.getItem('reed-btc-draft-v1')).plan.entries[0].amount,250);await win.eval('btcSave()');
@@ -193,6 +195,54 @@ const checkbox=newRow.querySelector('[aria-label="勾选已执行"]');checkbox.c
 saved=JSON.parse(sql.prepare("SELECT value FROM reed_connections WHERE id='btc-investment-plan'").get().value);
 assert.deepEqual(saved.entries[0],legacyBefore);assert.equal(saved.entries[1].executionStatus,'executed');
 assert(doc.querySelector('#btc-statistics').textContent.includes('500'));
+const buyHistory=structuredClone(saved);
+win.eval("btcSelectTab('special')");
+assert.equal(doc.querySelector('#btc-overall-summary').children.length,10);
+assert.equal(doc.querySelector('#btc-special-statistics').children.length,6);
+assert.deepEqual([...doc.querySelectorAll('.btc-sales th')].map(cell=>cell.textContent),
+ ['编号','日期','BTC价格（美元）','特殊情况','策略','资金去向','成交价（美元）','成交额（美元）','是否执行','备注']);
+assert(doc.querySelector('.btc-special-table').compareDocumentPosition(doc.querySelector('.btc-sales'))&win.Node.DOCUMENT_POSITION_FOLLOWING);
+const clickSale=label=>{const button=[...doc.querySelectorAll('.btc-sales button')].find(item=>item.textContent===label);return win.Function('return '+button.getAttribute('onclick')).call(button);};
+const saleField=(label,value,event='oninput',index=0)=>{
+ const field=doc.querySelectorAll('.btc-sales [aria-label="'+label+'"]')[index];
+ if(field.type==='checkbox')field.checked=value;else field.value=value;
+ win.Function(field.getAttribute(event)).call(field);return field;
+};
+await clickSale('新增记录');
+saleField('卖出成交价','50000');
+saleField('卖出成交额','250');
+assert.equal(doc.querySelector('[aria-label^="实际卖出数量"]').placeholder,'0.00500000');
+saleField('实际卖出数量（BTC，选填）','0.004');
+await clickSale('拆分资金');
+saleField('分配金额（美元）','100');
+saleField('分配金额（美元）','150','oninput',1);
+saleField('是否执行卖出',true,'onchange');
+const summaryValue=id=>Object.fromEntries([...doc.querySelector('#'+id).children].map(card=>[card.querySelector('span').textContent,card.querySelector('strong').textContent]));
+assert.equal(summaryValue('btc-overall-summary')['累计卖出金额（美元）'],'0');
+await clickSale('保存记录');
+assert.equal(summaryValue('btc-overall-summary')['累计卖出金额（美元）'],'250');
+assert.equal(summaryValue('btc-overall-summary')['当前净投入金额（美元）'],'550');
+assert.equal(summaryValue('btc-special-statistics')['累计卖出天数'],'1');
+assert.equal(summaryValue('btc-special-statistics')['累计卖出均价（美元/BTC）'],'62,500');
+const unsafeVersion=win.eval('btcVersion');
+const oversale=structuredClone(win.eval('btcPlan'));
+oversale.sellEntries[0].actualQuantity=1;
+const rejected=await btcAPI.onRequest({env:btcEnv,request:new Request('https://preview.test/api/investments/btc',
+ {method:'PUT',body:JSON.stringify({plan:oversale,expectedVersion:unsafeVersion})})});
+assert.equal(rejected.status,400);assert((await rejected.json()).error.includes('超过'));
+const exported=()=>JSON.parse(sql.prepare("SELECT value FROM reed_connections WHERE id='btc-investment-plan'").get().value);
+const sold=exported();
+assert.deepEqual(sold.entries,buyHistory.entries);assert.deepEqual(sold.specialEntries,buyHistory.specialEntries);
+assert.equal(sold.sellEntries.length,1);assert.equal(sold.sellEntries[0].allocations.length,2);
+saleField('分配金额（美元）','151','oninput',1);
+await clickSale('保存记录');
+assert(doc.querySelector('#btc-sell-save-status').textContent.includes('拆分金额'));
+assert.deepEqual(exported(),sold);
+await clickSale('删除');
+await clickSale('保存记录');
+assert.equal(summaryValue('btc-overall-summary')['累计卖出金额（美元）'],'0');
+assert(exported().sellEntries[0].deleted);
+assert.equal(sql.prepare("SELECT count(*) n FROM reed_btc_history WHERE payload=?").get(JSON.stringify(sold)).n>=1,true);
 win.eval("go('人生时间轴');selectNotebookNote('intake:diary11')");await settle();
 assert(doc.querySelector('#notebookReader').textContent.includes('第二篇最近日记独有正文'));
 assert(doc.querySelector('#notebookReader .note-photos img[src]'));

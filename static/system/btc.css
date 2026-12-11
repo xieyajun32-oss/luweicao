@@ -24,3 +24,21 @@
 .btc-plan .btc-v3-done[data-skipped] input::after{content:'×';color:#a62929;position:absolute;inset:0;text-align:center;line-height:14px}
 @media(max-width:760px){.btc-plan .btc-overall{grid-template-columns:repeat(2,minmax(0,1fr))}.btc-plan .btc-overall>div:nth-child(n){grid-column:auto}.btc-plan .btc-overall>div:nth-child(3){grid-column:1/-1}}
 .btc-plan .btc-v3-done input:checked+select{color:#315d49}
+
+.btc-plan .btc-spot-summary .btc-overall{grid-template-columns:repeat(5,minmax(0,1fr));gap:5px 8px}
+.btc-plan .btc-spot-summary .btc-overall>div:nth-child(n){grid-column:auto}
+.btc-spot-summary .btc-statistics span{line-height:1.25}
+.btc-ledger-details{margin:6px 0;font-size:12px;color:#718178}
+.btc-ledger-details summary{cursor:pointer}
+.btc-ledger-details p{margin:4px 0}
+#btc-special-statistics{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px 8px;margin:0 0 12px}
+#btc-special-statistics>div{padding:5px 8px;border-radius:6px}
+#btc-special-statistics strong{font-size:15px;margin-top:2px;line-height:1.2}
+.btc-sales{margin-top:20px;padding-top:12px;border-top:1px solid #dce1d6}
+.btc-sales .btc-section-head{margin-bottom:0}
+.btc-trade-time{display:flex;align-items:center;gap:4px;margin-top:4px;font-size:11px;color:#718178}
+.btc-trade-time input[type=time]{width:104px;padding:4px;font-size:11px}
+.btc-sales .btc-trade-time input[aria-label^="实际卖出数量"]{width:96px}
+.btc-inline-action{border:0;background:transparent;padding:3px 4px;color:#315d49;font:inherit;cursor:pointer}
+.btc-inline-action:disabled{opacity:.55}
+@media(max-width:640px){.btc-plan .btc-spot-summary .btc-overall{grid-template-columns:repeat(5,minmax(108px,1fr));overflow-x:auto}}
