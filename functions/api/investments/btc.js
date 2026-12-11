@@ -62,9 +62,11 @@ export async function onRequest({env,request}){
   if(!existing&&await db.prepare('SELECT id FROM reed_btc_history LIMIT 1').first())return reply({error:'已有历史版本但当前记录缺失，已阻止重新初始化，请先核对历史。',conflict:true},409);
   if((existing?.updated||null)!==(expectedVersion||null))return reply({error:'另一设备已更新 BTC 记录；已保留云端数据，请重新读取后再保存。',conflict:true},409);
   if(existing){const old=JSON.parse(existing.value);if(!validPlan(old))return reply({error:'当前BTC记录格式异常，已停止写入',conflict:true},409);for(const table of tables){const ids=new Set((plan[table]||[]).map(r=>r.id));if((old[table]||[]).some(r=>!ids.has(r.id)))return reply({error:'本次内容缺少云端已有记录，已阻止整表覆盖；请先核对版本和备份。',conflict:true},409)}for(const key of Object.keys(old))if(!(key in plan))return reply({error:'本次内容缺少已保存的字段，已阻止覆盖。',conflict:true},409);for(const table of tables){const oldRows=new Map((old[table]||[]).map(r=>[r.id,r]));for(const row of plan[table]||[])for(const key of Object.keys(oldRows.get(row.id)||{}))if(!(key in row))return reply({error:'本次记录缺少原有字段，已阻止覆盖。',conflict:true},409)}}
+  if([...plan.entries,...(plan.specialEntries||[])].some(row=>row.receivedBtcQuantity!=null&&row.receivedBtcQuantity!==''&&
+   (!['number','string'].includes(typeof row.receivedBtcQuantity)||!optionalNumber(row.receivedBtcQuantity)||Number(row.receivedBtcQuantity)<=0)))return reply({error:'实际到账 BTC 数量须为正数，或留空。'},400);
   if(plan.sellEntries?.some(row=>row.executed&&!row.deleted&&!saleDetails(row)))return reply({error:'已执行卖出须填写有效成交价、成交额和数量，资金分配金额须等于成交额。'},400);
-  const invalidSale=plan.sellEntries?.some(row=>row.executed&&!row.deleted)&&position(plan).oversells[0];
-  if(invalidSale)return reply({error:invalidSale.date+(invalidSale.unknown?' 卖出数量无法核实；请先核对该笔卖出之前缺少数量的现货买入。':' 卖出数量超过当时可用的现货持仓；请核对成交时间和数量。')},400);
+  const invalidSale=plan.sellEntries?.some(row=>row.executed&&!row.deleted)&&position(plan).oversells.find(row=>!row.unknown);
+  if(invalidSale)return reply({error:invalidSale.date+' 卖出数量超过当时可用的现货持仓；请核对成交时间和数量。'},400);
   const updated=new Date(Math.max(Date.now(),(Date.parse(existing?.updated)||0)+1)).toISOString(),payload=JSON.stringify(plan);
   const result=existing
    ? await db.prepare('UPDATE reed_connections SET value=?,updated=? WHERE id=? AND updated=?').bind(payload,updated,recordKey,existing.updated).run()

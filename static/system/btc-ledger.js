@@ -87,7 +87,8 @@ function position(plan){
   realized:unknownRealized?null:realized,dcaLeft,dipLeft,
   sharesLeft:dcaLeft!==null&&positive(config?.shareValue)?dcaLeft/config.shareValue:null,
   dipRatio:dipLeft!==null&&positive(config?.dipBudget)?dipLeft/config.dipBudget:null,
-  transferred:inflows['转出BTC投资计划'],oversells,unknownUnits,unknownCost,missingBuyAmounts:spentUnknown.size>0
+  transferred:inflows['转出BTC投资计划'],oversells,unknownUnits,unknownCost,missingBuyAmounts:spentUnknown.size>0,
+  missingDcaAmounts:spentUnknown.has('定投资金'),missingDipAmounts:spentUnknown.has('抄底资金')
  };
 }
 

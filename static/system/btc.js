@@ -87,17 +87,22 @@ async function btcEnsureLoaded(force=false){
  finally{btcLoading=false;if(page==='五个领域'&&activeDomain===1)render()}
 }
 function btcEsc(value){return esc(value)}
-function btcInput(row,key,label,type='number',special=false){const value=type==='number'?(btcNumber(row[key])??''):(row[key]||'');return '<input '+(!btcLoaded||btcConflict?'disabled ':'')+'aria-label="'+label+'" type="'+type+'" '+(type==='number'?(key==='jinjinMultiple'?'min="0" max="13" step="1" ':key==='ma200Shares'?'min="0" step="1" ':'min="0" step="0.01" '):'')+'value="'+btcEsc(value)+'" oninput="btcSetField(\''+btcEsc(row.id)+'\',\''+key+'\',this.value,'+special+')" onchange="btcSave()">'}
+function btcInput(row,key,label,type='number',special=false){const value=type==='number'?(btcNumber(row[key])??''):(row[key]||'');return '<input '+(!btcLoaded||btcConflict?'disabled ':'')+'aria-label="'+label+'" type="'+type+'" '+(type==='number'?(key==='jinjinMultiple'?'min="0" max="13" step="1" ':key==='receivedBtcQuantity'?'min="0.00000001" step="0.00000001" ':key==='ma200Shares'?'min="0" step="1" ':'min="0" step="0.01" '):'')+'value="'+btcEsc(value)+'" oninput="btcSetField(\''+btcEsc(row.id)+'\',\''+key+'\',this.value,'+special+')" onchange="btcSave()">'}
 function btcBuyDate(row,special){
  return btcInput(row,'date','日期','date',special)+(window.btcLedger?'<div class="btc-trade-time">'+btcInput(row,'time','成交时间（北京时间，选填）','time',special)+'</div>':'');
 }
+function btcBuyAmount(row,special){
+ const amount=btcInput(row,'amount','成交额','number',special);
+ if(!window.btcLedger||btcFunding(row)==='杠杆资金')return amount;
+ return amount+'<label class="btc-trade-time">到账 BTC'+btcInput(row,'receivedBtcQuantity','实际到账数量（BTC，选填）','number',special)+'</label>';
+}
 function btcDone(row,special=false){return '<label class="btc-done"><input type="checkbox" '+(row.executed?'checked':'')+' '+(!btcLoaded||btcConflict?'disabled':'')+' aria-label="是否执行" onchange="btcToggleExecuted(\''+btcEsc(row.id)+'\',this.checked,'+special+')"><span>'+(row.executed?'已执行':'待执行')+'</span></label>'}
-function btcEntryRow(row,index){const tier=btcTier(row.btcPrice);return '<tr id="btc-row-'+btcEsc(row.id)+'"><td>'+(index+1)+'</td><td>'+btcBuyDate(row,false)+'</td><td>'+btcInput(row,'btcPrice','BTC价格')+'</td><td class="btc-tier">'+(tier?btcEsc(tier.label):'待获取 BTC 价格')+'</td><td class="btc-price-parts">'+(tier?.n??'—')+'</td><td>'+btcInput(row,'jinjinMultiple','金金份数')+'</td><td class="btc-share-total">'+(btcShares(row)??'—')+'</td><td>'+btcInput({...row,ma200Shares:row.ma200Shares??0},'ma200Shares','ma200加投份数')+'</td><td class="btc-buy-total">'+(btcTotalShares(row)??'—')+'</td><td>'+btcInput(row,'executionPrice','成交价')+'</td><td>'+btcInput(row,'amount','成交额')+'</td><td>'+btcDone(row)+'</td><td>'+btcInput(row,'note','备注','text')+'</td></tr>'}
+function btcEntryRow(row,index){const tier=btcTier(row.btcPrice);return '<tr id="btc-row-'+btcEsc(row.id)+'"><td>'+(index+1)+'</td><td>'+btcBuyDate(row,false)+'</td><td>'+btcInput(row,'btcPrice','BTC价格')+'</td><td class="btc-tier">'+(tier?btcEsc(tier.label):'待获取 BTC 价格')+'</td><td class="btc-price-parts">'+(tier?.n??'—')+'</td><td>'+btcInput(row,'jinjinMultiple','金金份数')+'</td><td class="btc-share-total">'+(btcShares(row)??'—')+'</td><td>'+btcInput({...row,ma200Shares:row.ma200Shares??0},'ma200Shares','ma200加投份数')+'</td><td class="btc-buy-total">'+(btcTotalShares(row)??'—')+'</td><td>'+btcInput(row,'executionPrice','成交价')+'</td><td>'+btcBuyAmount(row,false)+'</td><td>'+btcDone(row)+'</td><td>'+btcInput(row,'note','备注','text')+'</td></tr>'}
 function btcEstimatedQuantity(row){const amount=btcNumber(row.amount),price=btcNumber(row.executionPrice);return amount!==null&&amount>0&&price!==null&&price>0?amount/price:null}
 function btcTradeTotals(rows){
  let amount=0,pricedAmount=0,quantity=0,missingTradeData=false;
  for(const row of rows){
-  const value=btcNumber(row.amount)??0,q=btcEstimatedQuantity(row);
+  const value=btcNumber(row.amount)??0,actual=btcNumber(row.receivedBtcQuantity),q=value>0&&actual>0?actual:btcEstimatedQuantity(row);
   amount+=value;
   if(q===null)missingTradeData=true;
   else{pricedAmount+=value;quantity+=q}
@@ -133,7 +138,7 @@ function btcExecuted(entries){return (entries||[]).filter(row=>row.executed)}
 function btcTradingDays(rows){return new Set(rows.map(row=>row.date)).size}
 function btcStatistics(){
  const rows=btcExecuted(window.btcLedger?btcConfirmedPlan().entries:btcPlan.entries).filter(row=>btcFunding(row)==='定投资金');
- return {...btcTradeTotals(rows),days:btcTradingDays(rows),shares:rows.reduce((sum,row)=>sum+((btcIsV3(row)?btcV3Shares(row):btcTotalShares(row))??0),0)};
+ return {...btcTradeTotals(rows),missingAmounts:rows.some(row=>!(btcNumber(row.amount)>0)),days:btcTradingDays(rows),shares:rows.reduce((sum,row)=>sum+((btcIsV3(row)?btcV3Shares(row):btcTotalShares(row))??0),0)};
 }
 function btcInvestmentTotals(){
  const rows=[...btcExecuted(btcPlan.entries),...btcExecuted(btcPlan.specialEntries)];
@@ -155,7 +160,7 @@ function btcOverallPanel(){
 }
 function btcStatisticsPanel(){
  const t=btcStatistics();
- return btcStatCards('btc-statistics',[['合计定投总天数',t.days],['定投总份数',t.shares],['定投总额（美元）',t.amount],['定投均价（美元/BTC）',btcAverage(t)]]);
+ return btcStatCards('btc-statistics',[['合计定投总天数',t.days],['定投总份数',t.shares],['定投总额（美元）',window.btcLedger&&t.missingAmounts?btcIncomplete:t.amount],['定投均价（美元/BTC）',window.btcLedger&&t.missingTradeData?btcIncomplete:btcAverage(t)]]);
 }
 function btcSpecialStatisticsPanel(){
  if(window.btcLedger)return btcSpecialTradeStatistics();
@@ -168,7 +173,7 @@ function btcFundingInput(row,special=false){
  const options=btcFundingSources.includes(row.fundingSource)||!row.fundingSource?btcFundingSources:[row.fundingSource,...btcFundingSources];
  return '<select '+(!btcLoaded||btcConflict?'disabled ':'')+'aria-label="资金口径" onchange="btcSetField(\''+btcEsc(row.id)+'\',\'fundingSource\',this.value,'+special+');btcSave()">'+options.map(value=>'<option '+((row.fundingSource||'定投资金')===value?'selected':'')+'>'+btcEsc(value)+'</option>').join('')+'</select>';
 }
-function btcSpecialRow(row,index){return '<tr id="btc-special-'+btcEsc(row.id)+'"><td>'+(index+1)+'</td><td>'+btcBuyDate(row,true)+'</td><td>'+btcInput(row,'btcPrice','BTC价格','number',true)+'</td><td>'+btcInput(row,'condition','特殊情况','text',true)+'</td><td>'+btcInput(row,'strategy','策略','text',true)+'</td><td>'+btcFundingInput(row,true)+'</td><td>'+btcInput(row,'executionPrice','成交价','number',true)+'</td><td>'+btcInput(row,'amount','成交额','number',true)+'</td><td>'+btcDone(row,true)+'</td><td>'+btcInput(row,'note','备注','text',true)+'</td></tr>'}
+function btcSpecialRow(row,index){return '<tr id="btc-special-'+btcEsc(row.id)+'"><td>'+(index+1)+'</td><td>'+btcBuyDate(row,true)+'</td><td>'+btcInput(row,'btcPrice','BTC价格','number',true)+'</td><td>'+btcInput(row,'condition','特殊情况','text',true)+'</td><td>'+btcInput(row,'strategy','策略','text',true)+'</td><td>'+btcFundingInput(row,true)+'</td><td>'+btcInput(row,'executionPrice','成交价','number',true)+'</td><td>'+btcBuyAmount(row,true)+'</td><td>'+btcDone(row,true)+'</td><td>'+btcInput(row,'note','备注','text',true)+'</td></tr>'}
 function btcSpecialPanel(){return '<section class="btc-paper btc-log"><div class="btc-section-head"><h3>特殊情况执行记录</h3></div>'+btcSpecialStatisticsPanel()+'<div class="btc-log-scroll"><table class="btc-log-table btc-special-table"><thead><tr>'+['编号','日期','BTC价格（美元）','特殊情况','策略','资金口径','成交价（美元）','成交额（美元）','是否执行','备注'].map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+(btcPlan.specialEntries||[]).map(btcSpecialRow).join('')+'</tbody></table></div>'+(!(btcPlan.specialEntries||[]).length?'<p class="btc-footnote">暂无特殊情况执行记录。</p>':'')+btcSaveLine(true)+(window.btcLedger?btcSalesTable():'')+'</section>'}
 const btcV3Headers=['编号','日期','BTC价格','价格区间','链上价格倍数','金金倍数','执行份数','理论买入金额','成交价','成交额','资金口径','是否执行','备注'];
 const btcExecutionStates={pending:'待执行',executed:'已执行',skipped:'未执行'};
@@ -189,7 +194,7 @@ function btcV3Row(row,index){
  const cells=btcV3Cells(row),cell=key=>'<td class="'+key+'">'+btcFormat(cells[key])+'</td>';
  return '<tr id="btc-row-'+btcEsc(row.id)+'"><td>'+(index+1)+'</td><td>'+btcBuyDate(row,false)+'</td><td>'+btcInput(row,'btcPrice','BTC价格')+'</td>'+
  cell('btc-tier')+cell('btc-price-parts')+'<td>'+btcInput(row,'jinjinMultiple','金金倍数')+'</td>'+
- cell('btc-share-total')+cell('btc-buy-total')+'<td>'+btcInput(row,'executionPrice','成交价')+'</td><td>'+btcInput(row,'amount','成交额')+'</td><td>'+
+ cell('btc-share-total')+cell('btc-buy-total')+'<td>'+btcInput(row,'executionPrice','成交价')+'</td><td>'+btcBuyAmount(row,false)+'</td><td>'+
  btcFundingInput(row)+'</td><td>'+btcV3Status(row)+'</td><td>'+btcInput(row,'note','备注','text')+'</td></tr>';
 }
 function btcV3Rules(){
@@ -278,21 +283,22 @@ function btcPanel(){
 function btcConfirmedPlan(){
  return btcSavedSnapshot?JSON.parse(btcSavedSnapshot):btcInitialPlan();
 }
+const btcIncomplete='数据不完整';
 function btcSpotOverallPanel(){
  const plan=btcConfirmedPlan(),t=window.btcLedger.position(plan);
  const percent=n=>n===null?null:btcFormat(n*100)+'%';
- const quantity=t.quantity===null?null:t.quantity.toLocaleString('zh-CN',{maximumFractionDigits:8});
+ const quantity=t.quantity===null?btcIncomplete:t.quantity.toLocaleString('zh-CN',{maximumFractionDigits:8});
  const pool=(amount,extra,suffix)=>amount===null||extra===null?null:btcFormat(amount)+' / '+btcFormat(extra)+suffix;
  const leverage=btcTradeTotals([...btcExecuted(plan.entries),...btcExecuted(plan.specialEntries)].filter(row=>btcFunding(row)==='杠杆资金'));
  return '<div id="btc-overall" class="btc-overall-wrap btc-spot-summary">'+btcStatCards('btc-overall-summary',[
-  ['当前净投入金额（美元）',t.net],['净投入成本均价（美元/BTC）',t.netAverage],['当前持仓（BTC）',quantity],
-  ['净投入仓位比例',percent(t.netRatio)],['累计卖出金额（美元）',t.sellTotal],
-  ['当前持仓成本（美元）',t.cost],['累计已实现收益（美元）',t.realized],
-  ['定投剩余资金（美元） / 份数',pool(t.dcaLeft,t.sharesLeft,' 份')],['抄底剩余资金（美元） / 比例',pool(t.dipLeft,t.dipRatio===null?null:t.dipRatio*100,'%')],
+  ['当前净投入金额（美元）',t.missingBuyAmounts?btcIncomplete:t.net],['净投入成本均价（美元/BTC）',t.quantity===null||t.missingBuyAmounts&&t.quantity>0?btcIncomplete:t.netAverage],['当前持仓（BTC）',quantity],
+  ['净投入仓位比例',t.missingBuyAmounts?btcIncomplete:percent(t.netRatio)],['累计卖出金额（美元）',t.sellTotal],
+  ['当前持仓成本（美元）',t.cost??btcIncomplete],['累计已实现收益（美元）',t.realized??btcIncomplete],
+  ['定投剩余资金（美元） / 份数',t.missingDcaAmounts?btcIncomplete:pool(t.dcaLeft,t.sharesLeft,' 份')],['抄底剩余资金（美元） / 比例',t.missingDipAmounts?btcIncomplete:pool(t.dipLeft,t.dipRatio===null?null:t.dipRatio*100,'%')],
   ['累计转出计划（美元）',t.transferred]
- ])+(btcLoaded?'<details class="btc-ledger-details"><summary>查看持仓成本明细</summary><p>现货累计买入金额 '+btcFormat(t.buyTotal)+' 美元 · 持仓成本均价 '+btcFormat(t.costAverage)+' 美元/BTC</p>'+
+ ])+(btcLoaded?'<details class="btc-ledger-details"><summary>查看持仓成本明细</summary><p>现货累计买入金额 '+btcFormat(t.missingBuyAmounts?btcIncomplete:t.buyTotal)+' 美元 · 持仓成本均价 '+btcFormat(t.unknownCost?btcIncomplete:t.costAverage)+' 美元/BTC</p>'+
  (leverage.count?'<p>杠杆累计买入金额 '+btcFormat(leverage.amount)+' 美元 · 买入均价 '+btcFormat(leverage.average)+' 美元/BTC</p>':'')+'</details>'+
- (t.unknownUnits||t.unknownCost||t.missingBuyAmounts?'<p class="btc-footnote">部分现货买入记录缺项。金额与资金池按已记录的金额汇总，缺少必要数据的数量、成本或均价暂以「—」显示。</p>':''):'')+'</div>';
+ (t.unknownUnits||t.unknownCost||t.missingBuyAmounts?'<p class="btc-footnote">部分已执行买入缺少成交额、成交价或到账数量。可在原买入记录中补填实际到账 BTC 或成交数据。</p>':''):'')+'</div>';
 }
 function btcSpecialTradeStatistics(){
  const plan=btcConfirmedPlan(),sold=window.btcLedger.position(plan);
@@ -301,7 +307,7 @@ function btcSpecialTradeStatistics(){
  const buyTotal=buys.reduce((sum,row)=>sum+(btcNumber(row.amount)??0)+(btcNumber(row.buyFeeUSD)??0),0);
  const buy=window.btcLedger.position({specialEntries:valid});
  return btcStatCards('btc-special-statistics',[
-  ['累计买入天数',btcTradingDays(buys)],['累计买入金额（美元）',buyTotal],['累计买入均价（美元/BTC）',buy.quantity>0?buy.buyTotal/buy.quantity:null],
+  ['累计买入天数',btcTradingDays(buys)],['累计买入金额（美元）',buys.some(row=>!(btcNumber(row.amount)>0))?btcIncomplete:buyTotal],['累计买入均价（美元/BTC）',valid.length!==buys.length?btcIncomplete:buy.quantity>0?buy.buyTotal/buy.quantity:null],
   ['累计卖出天数',sold.sellDays],['累计卖出金额（美元）',sold.sellTotal],['累计卖出均价（美元/BTC）',sold.sellAverage]
  ]);
 }
