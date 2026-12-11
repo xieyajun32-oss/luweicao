@@ -68,7 +68,7 @@ const sql=new DatabaseSync(':memory:');function prepare(q){let args=[];return{bi
 const btcEnv={PRIVATE_DB:{prepare,async batch(items){return Promise.all(items.map(s=>s.run()))}}};
 const btcAPI=await import('../functions/api/investments/btc.js');
 const daily={id:'runtime-daily',date:'2026-11-23',btcPrice:65000,jinjinMultiple:2,ma200Shares:0,executionPrice:65000,amount:100,executed:true,note:'Anonymous original'};
-const special={id:'runtime-special',date:'2026-11-23',btcPrice:65000,condition:'Anonymous condition',strategy:'Anonymous strategy',fundingSource:'定投资金',executionPrice:65000,amount:300,executed:true,note:''};
+const special={id:'runtime-special',date:'2026-11-23',time:'10:30',receivedBtcQuantity:0.005,btcPrice:65000,condition:'Anonymous condition',strategy:'Anonymous strategy',fundingSource:'定投资金',executionPrice:65000,amount:300,executed:true,note:''};
 const originalPlan={entries:[daily],specialEntries:[special],custom:{preserve:'original'}};
 await btcAPI.onRequest({env:btcEnv,request:new Request('https://preview.test/api/investments/btc',{method:'PUT',body:JSON.stringify({plan:originalPlan,expectedVersion:null})})});
 const portfolioAPI=await import('../functions/api/investments/portfolio.js');
@@ -210,6 +210,7 @@ const saleField=(label,value,event='oninput',index=0)=>{
  win.Function(field.getAttribute(event)).call(field);return field;
 };
 await clickSale('＋ 新增卖出记录');
+assert(!doc.querySelector('.btc-special-table input[type=time], .btc-special-table [aria-label^="实际到账数量"]'));
 saleField('卖出成交价','50000');
 saleField('卖出成交额','250');
 assert.equal(doc.querySelector('[aria-label^="实际卖出数量"]').placeholder,'0.00500000');
@@ -258,18 +259,16 @@ await clickSale('保存记录');
 assert.equal(summaryValue('btc-sale-statistics')['累计卖出金额'],'$0');
 assert(exported().sellEntries[0].deleted);
 assert.equal(sql.prepare("SELECT count(*) n FROM reed_btc_history WHERE payload=?").get(JSON.stringify(sold)).n>=1,true);
-// Existing spot purchases can be completed in their original table without changing their trade identifiers.
+// Historical purchase metadata continues to contribute after the extra controls are removed.
 win.eval("btcSetField('runtime-special','executionPrice','',true)");await win.eval('btcSave()');
-assert(doc.querySelector('#btc-overall-summary').textContent.includes('持仓 数据不完整'));
-assert.equal(summaryValue('btc-overall-summary')['当前持仓成本'],'数据不完整');
-const actualBtc=doc.querySelector('[aria-label^="实际到账数量"]');
-actualBtc.value='0.005';
-win.Function(actualBtc.getAttribute('oninput')).call(actualBtc);await win.eval('btcSave()');
 assert.equal(exported().specialEntries[0].id,'runtime-special');
+assert.equal(exported().specialEntries[0].time,'10:30');
 assert.equal(exported().specialEntries[0].receivedBtcQuantity,0.005);
 assert.equal(exported().specialEntries[0].executionPrice,null);
 assert(!doc.querySelector('#btc-overall-summary').textContent.includes('持仓 数据不完整'));
-assert.notEqual(summaryValue('btc-overall-summary')['当前持仓成本'],'数据不完整');
+win.eval("btcSetField('runtime-daily','executionPrice','')");await win.eval('btcSave()');
+assert(doc.querySelector('#btc-overall-summary').textContent.includes('持仓 数据不完整'));
+assert.equal(summaryValue('btc-overall-summary')['当前持仓成本'],'数据不完整');
 win.eval("go('人生时间轴');selectNotebookNote('intake:diary11')");await settle();
 assert(doc.querySelector('#notebookReader').textContent.includes('第二篇最近日记独有正文'));
 assert(doc.querySelector('#notebookReader .note-photos img[src]'));

@@ -28,8 +28,6 @@
 #btc-special-statistics{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px 8px;margin:0 0 12px}
 #btc-special-statistics>div{padding:5px 8px;border-radius:6px}
 #btc-special-statistics strong{font-size:15px;margin-top:2px;line-height:1.2}
-.btc-trade-time{display:flex;align-items:center;gap:4px;margin-top:4px;font-size:11px;color:#718178}
-.btc-trade-time input[type=time]{width:104px;padding:4px;font-size:11px}
 .btc-inline-action{border:0;background:transparent;padding:3px 4px;color:#315d49;font:inherit;cursor:pointer}
 .btc-inline-action:disabled{opacity:.55}
 
@@ -66,10 +64,11 @@
 .btc-sales th:nth-child(6){width:13%}
 .btc-sales th:nth-child(8),.btc-sales th:nth-child(10){width:10%}
 .btc-sales th:nth-child(9){width:9%}
-.btc-sales .btc-log-table input:not([type=checkbox]),.btc-sales .btc-log-table select{width:100%;min-width:0;padding:4px;font-size:11px}
-.btc-sales .btc-trade-time{flex-wrap:wrap;gap:2px 4px}
-.btc-sales .btc-trade-time button{padding:1px 0}
-.btc-sales .btc-done{gap:3px;font-size:11px}
+.btc-special-table :is(input,select,.btc-done){font-size:inherit}
+.btc-sales .btc-log-table input:not([type=checkbox]),.btc-sales .btc-log-table select{width:100%;min-width:0;padding:4px}
+.btc-sales .btc-sale-extra{display:flex;align-items:center;flex-wrap:wrap;gap:2px 4px;margin-top:4px;color:#718178}
+.btc-sales .btc-sale-extra button{padding:1px 0}
+.btc-sales .btc-done{gap:3px}
 .btc-sales .btc-done input{width:13px;height:13px;margin:0;flex:none}
 .btc-sales .btc-log-table input:not([type=checkbox]),.btc-sales .btc-log-table select,.btc-sales .btc-save-line button{border:1px solid #d0d3ca;border-radius:18px;background:#f8f8f2}
 .btc-sales .btc-save-line small{margin-left:auto;color:#626963}
