@@ -28,8 +28,6 @@
 #btc-special-statistics{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px 8px;margin:0 0 12px}
 #btc-special-statistics>div{padding:5px 8px;border-radius:6px}
 #btc-special-statistics strong{font-size:15px;margin-top:2px;line-height:1.2}
-.btc-inline-action{border:0;background:transparent;padding:3px 4px;color:#315d49;font:inherit;cursor:pointer}
-.btc-inline-action:disabled{opacity:.55}
 
 .btc-ledger-cards{display:grid;gap:8px}
 #btc-overall-summary.btc-ledger-cards{grid-template-columns:repeat(6,minmax(0,1fr))}
@@ -66,8 +64,7 @@
 .btc-sales th:nth-child(9){width:9%}
 .btc-special-table :is(input,select,.btc-done){font-size:inherit}
 .btc-sales .btc-log-table input:not([type=checkbox]),.btc-sales .btc-log-table select{width:100%;min-width:0;padding:4px}
-.btc-sales .btc-sale-extra{display:flex;align-items:center;flex-wrap:wrap;gap:2px 4px;margin-top:4px;color:#718178}
-.btc-sales .btc-sale-extra button{padding:1px 0}
+.btc-sales .btc-sale-extra{margin-top:4px}
 .btc-sales .btc-done{gap:3px}
 .btc-sales .btc-done input{width:13px;height:13px;margin:0;flex:none}
 .btc-sales .btc-log-table input:not([type=checkbox]),.btc-sales .btc-log-table select,.btc-sales .btc-save-line button{border:1px solid #d0d3ca;border-radius:18px;background:#f8f8f2}

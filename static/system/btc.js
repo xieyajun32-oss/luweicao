@@ -325,21 +325,18 @@ function btcSpecialTradeStatistics(){
  ]);
 }
 function btcSaleInput(row,key,label,type='number'){
- const automatic=key==='actualQuantity'?btcEstimatedQuantity(row):null;
- const step=key==='actualQuantity'?'0.00000001':'0.01';
  return '<input '+(!btcLoaded||btcConflict?'disabled ':'')+'aria-label="'+label+'" type="'+type+'" '+
- (type==='number'?'min="0" step="'+step+'" ':'')+(type==='text'?'maxlength="500" ':'')+
- 'value="'+btcEsc(row[key]??'')+'" '+(automatic>0?'placeholder="'+automatic.toFixed(8)+'" ':'')+
+ (type==='number'?'min="0" step="0.01" ':'')+(type==='text'?'maxlength="500" ':'')+
+ 'value="'+btcEsc(row[key]??'')+'" '+
  'oninput="btcSetSale(\''+btcEsc(row.id)+'\',\''+key+'\',this.value)">';
 }
-function btcSaleAllocation(row,part,split,first){
+function btcSaleAllocation(row,part,split){
  const disabled=(!btcLoaded||btcConflict)?'disabled':'',id=btcEsc(row.id),partId=btcEsc(part.id);
  const destination='<select aria-label="资金去向" '+disabled+' onchange="btcSetAllocation(\''+id+'\',\''+partId+'\',\'destination\',this.value)">'+
  window.btcLedger.destinations.map(value=>'<option '+(part.destination===value?'selected':'')+'>'+value+'</option>').join('')+'</select>';
  if(!split)return destination;
  return destination+'<div class="btc-sale-extra"><input type="number" min="0" step="0.01" aria-label="分配金额（美元）" value="'+btcEsc(part.amount??'')+'" '+disabled+
- ' oninput="btcSetAllocation(\''+id+'\',\''+partId+'\',\'amount\',this.value)">'+
- (!first?'<button type="button" class="btc-inline-action" '+disabled+' onclick="btcRemoveAllocation(\''+id+'\',\''+partId+'\')">移除</button>':'')+'</div>';
+ ' oninput="btcSetAllocation(\''+id+'\',\''+partId+'\',\'amount\',this.value)"></div>';
 }
 function btcSaleRows(row,index){
  const id=btcEsc(row.id),split=row.allocations.length>1,disabled=(!btcLoaded||btcConflict)?'disabled':'';
@@ -349,11 +346,9 @@ function btcSaleRows(row,index){
  return '<tr id="btc-sale-'+id+'" data-btc-sale="'+id+'"><td'+rowspan+'>'+(index+1)+'</td><td'+rowspan+'>'+btcSaleInput(row,'date','卖出日期','date')+
  '</td><td'+rowspan+'>'+btcSaleInput(row,'btcPrice','BTC价格')+
  '</td><td'+rowspan+'>'+btcSaleInput(row,'condition','特殊情况','text')+'</td><td'+rowspan+'>'+btcSaleInput(row,'strategy','策略','text')+'</td><td>'+
- btcSaleAllocation(row,row.allocations[0],split,true)+'</td><td'+rowspan+'>'+btcSaleInput(row,'executionPrice','卖出成交价')+'</td><td'+rowspan+'>'+
- btcSaleInput(row,'amount','卖出成交额')+'<label class="btc-sale-extra">数量（BTC）'+btcSaleInput(row,'actualQuantity','实际卖出数量（BTC，选填）')+'</label></td><td'+rowspan+'>'+
- executed+'</td><td'+rowspan+'>'+btcSaleInput(row,'note','备注','text')+'<div class="btc-sale-extra"><button type="button" class="btc-inline-action" '+disabled+
- ' onclick="btcSplitSale(\''+id+'\')">拆分资金</button><button type="button" class="btc-inline-action" '+disabled+' onclick="btcDeleteSale(\''+id+'\')">删除</button></div></td></tr>'+
- row.allocations.slice(1).map(part=>'<tr data-btc-sale="'+id+'"><td>'+btcSaleAllocation(row,part,true,false)+'</td></tr>').join('');
+ btcSaleAllocation(row,row.allocations[0],split)+'</td><td'+rowspan+'>'+btcSaleInput(row,'executionPrice','卖出成交价')+'</td><td'+rowspan+'>'+
+ btcSaleInput(row,'amount','卖出成交额')+'</td><td'+rowspan+'>'+executed+'</td><td'+rowspan+'>'+btcSaleInput(row,'note','备注','text')+'</td></tr>'+
+ row.allocations.slice(1).map(part=>'<tr data-btc-sale="'+id+'"><td>'+btcSaleAllocation(row,part,true)+'</td></tr>').join('');
 }
 function btcSaleStatistics(){
  const t=window.btcLedger.position(btcConfirmedPlan());
@@ -387,10 +382,6 @@ function btcSetSale(id,key,value){
  if(!row)return;
  row[key]=['date','time','condition','strategy','note','executed'].includes(key)?value:btcNumber(value);
  if(key==='amount'&&row.allocations.length===1)row.allocations[0].amount=row.amount;
- if(key==='amount'||key==='executionPrice'){
-  const quantity=btcEstimatedQuantity(row),field=document.getElementById('btc-sale-'+id)?.querySelector('[aria-label^="实际卖出数量"]');
-  if(field)field.placeholder=quantity>0?quantity.toFixed(8):'';
- }
  btcMarkSaleDraft();
 }
 function btcSetAllocation(id,partId,key,value){
@@ -403,30 +394,12 @@ function btcAddSale(){
  if(!btcLoaded||btcConflict)return;
  btcPlan.sellEntries??=[];
  btcPlan.sellEntries.push({id:'sale-'+crypto.randomUUID(),date:today,btcPrice:null,condition:'',strategy:'',executionPrice:null,amount:null,
-  actualQuantity:null,executed:false,note:'',allocations:[{id:crypto.randomUUID(),destination:'定投资金',amount:null}]});
+  executed:false,note:'',allocations:[{id:crypto.randomUUID(),destination:'定投资金',amount:null}]});
  btcMarkSaleDraft();render();
-}
-function btcSplitSale(id){
- const row=btcFindSale(id);
- if(!row||row.allocations.length>=20)return;
- row.allocations.push({id:crypto.randomUUID(),destination:window.btcLedger.destinations.find(value=>!row.allocations.some(part=>part.destination===value))||'定投资金',amount:null});
- btcMarkSaleDraft();render();
-}
-function btcRemoveAllocation(id,partId){
- const row=btcFindSale(id);
- if(!row||row.allocations.length<2)return;
- row.allocations=row.allocations.filter(part=>part.id!==partId);
- if(row.allocations.length===1)row.allocations[0].amount=row.amount;
- btcMarkSaleDraft();render();
-}
-function btcDeleteSale(id){
- const row=btcFindSale(id);
- if(!row||!confirm('删除这笔卖出记录？保存后将从统计移除，可在保存版本中查看原记录。'))return;
- row.deleted=true;btcMarkSaleDraft();render();
 }
 function btcSaveSale(){
  const invalid=btcPlan.sellEntries?.find(row=>!window.btcLedger.validSale(row)||row.executed&&!row.deleted&&!window.btcLedger.saleDetails(row));
- if(invalid){btcSetStatus('请核对卖出日期、成交价、成交额及数量，拆分金额合计须等于成交额。');return;}
+ if(invalid){btcSetStatus('请核对卖出日期、成交价和成交额。历史分配金额的合计须等于成交额。');return;}
  return btcSave();
 }
 function btcSelectTab(tab){btcActiveTab=tab;render()}
