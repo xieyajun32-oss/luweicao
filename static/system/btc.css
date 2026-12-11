@@ -25,20 +25,46 @@
 @media(max-width:760px){.btc-plan .btc-overall{grid-template-columns:repeat(2,minmax(0,1fr))}.btc-plan .btc-overall>div:nth-child(n){grid-column:auto}.btc-plan .btc-overall>div:nth-child(3){grid-column:1/-1}}
 .btc-plan .btc-v3-done input:checked+select{color:#315d49}
 
-.btc-plan .btc-spot-summary .btc-overall{grid-template-columns:repeat(5,minmax(0,1fr));gap:5px 8px}
-.btc-plan .btc-spot-summary .btc-overall>div:nth-child(n){grid-column:auto}
-.btc-spot-summary .btc-statistics span{line-height:1.25}
-.btc-ledger-details{margin:6px 0;font-size:12px;color:#718178}
-.btc-ledger-details summary{cursor:pointer}
-.btc-ledger-details p{margin:4px 0}
 #btc-special-statistics{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px 8px;margin:0 0 12px}
 #btc-special-statistics>div{padding:5px 8px;border-radius:6px}
 #btc-special-statistics strong{font-size:15px;margin-top:2px;line-height:1.2}
-.btc-sales{margin-top:20px;padding-top:12px;border-top:1px solid #dce1d6}
-.btc-sales .btc-section-head{margin-bottom:0}
 .btc-trade-time{display:flex;align-items:center;gap:4px;margin-top:4px;font-size:11px;color:#718178}
 .btc-trade-time input[type=time]{width:104px;padding:4px;font-size:11px}
 .btc-sales .btc-trade-time input[aria-label^="实际卖出数量"]{width:96px}
 .btc-inline-action{border:0;background:transparent;padding:3px 4px;color:#315d49;font:inherit;cursor:pointer}
 .btc-inline-action:disabled{opacity:.55}
-@media(max-width:640px){.btc-plan .btc-spot-summary .btc-overall{grid-template-columns:repeat(5,minmax(108px,1fr));overflow-x:auto}}
+
+.btc-ledger-cards{display:grid;gap:8px}
+#btc-overall-summary.btc-ledger-cards{grid-template-columns:repeat(6,minmax(0,1fr))}
+#btc-overall-summary .btc-ledger-card{grid-column:span 2}
+#btc-overall-summary .btc-ledger-card:nth-child(n+4){grid-column:span 3}
+.btc-ledger-card{min-width:0;padding:9px;background:#e9efe5;border-radius:9px}
+.btc-ledger-card-label{display:flex;justify-content:space-between;align-items:baseline;gap:4px;color:#626963;font-size:13px}
+.btc-ledger-card small{color:#626963;font-size:inherit}
+.btc-ledger-card strong{display:block;font-size:19px;line-height:1.2;margin-top:6px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.btc-ledger-card .btc-ledger-gain{color:#327653}
+.btc-ledger-card .btc-ledger-loss{color:#a62929}
+.btc-ledger-card .btc-ledger-card-hint{display:block;margin-top:6px;font-size:13px}
+.btc-ledger-details{margin:5px 0 12px;color:#626963;font-size:13px}
+.btc-ledger-details summary{list-style:none;display:flex;align-items:center;justify-content:space-between;padding:11px 4px;cursor:pointer}
+.btc-ledger-details summary::-webkit-details-marker{display:none}
+.btc-ledger-details summary::after{content:"";width:6px;height:6px;border-right:1px solid;border-bottom:1px solid;transform:rotate(45deg);margin:0 3px 3px}
+.btc-ledger-details[open] summary::after{transform:rotate(225deg);margin-bottom:0}
+.btc-ledger-details dl{display:flex;flex-wrap:wrap;gap:8px 20px;margin:5px 4px}
+.btc-ledger-details dd{font-weight:600;margin:3px 0 0}
+.btc-ledger-details p{margin:6px 4px}
+.btc-sales{margin-top:20px;padding:15px;background:#f3f3ec;border:1px solid #dce1d6;border-radius:14px}
+.btc-sales>h3{margin:0 0 14px;font-size:17px}
+#btc-sale-statistics{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:12px}
+#btc-sale-statistics .btc-ledger-card{min-height:80px}
+.btc-sales .btc-log-table td{vertical-align:top;padding-top:9px;padding-bottom:9px}
+.btc-sales .btc-log-table input:not([type=checkbox]),.btc-sales .btc-log-table select,.btc-sales .btc-save-line button{border:1px solid #d0d3ca;border-radius:18px;background:#f8f8f2}
+.btc-sales .btc-log-table select{width:135px}
+.btc-sales .btc-save-line small{margin-left:auto;color:#626963}
+.btc-sales .btc-save-line button:first-child{font-weight:600}
+@media(max-width:580px){
+ .btc-ledger-card{padding:7px}
+ .btc-ledger-card-label,.btc-ledger-card .btc-ledger-card-hint{font-size:11px}
+ .btc-ledger-card strong{font-size:15px}
+ .btc-sales{padding:10px}
+}
